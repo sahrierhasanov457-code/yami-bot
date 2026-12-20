@@ -26,11 +26,12 @@ MANAGER = "https://t.me/TTBUBLIKI"
 
 # ================= FORCE SUB =================
 FORCE_CHANNELS = [
-    # ("@канал1", "https://t.me/канал1"),
-    # ("@канал2", "https://t.me/канал2"),
+    (-1005609495041, "https://t.me/+tAXgewTlgRQ5MWQy"),
+    (-1002302737947, "https://t.me/+xsi1XVDuzFk5NmI6"),
+    (-1005981948562, "https://t.me/+4rrCTX72i-RhZTVi"),
 ]
-PRIVATE_CHANNEL_ID = 0
-PRIVATE_CHANNEL_LINK = ""
+PRIVATE_CHANNEL_ID = -1005609495041
+PRIVATE_CHANNEL_LINK = "https://t.me/+tAXgewTlgRQ5MWQy"
 # ==============================================
 
 DATA_FILE = "data.json"
@@ -205,20 +206,20 @@ def save_warns(): save_json(WARNS_FILE, WARNS)
 # ================= FORCE SUB =================
 async def check_subscriptions(user_id: int) -> list:
     not_subbed = []
-    for username, url in FORCE_CHANNELS:
+    for chat_id, url in FORCE_CHANNELS:
         try:
-            member = await bot.get_chat_member(username, user_id)
+            member = await bot.get_chat_member(chat_id, user_id)
             if member.status not in ("member", "administrator", "creator"):
-                not_subbed.append((username, url))
+                not_subbed.append((chat_id, url))
         except Exception:
-            not_subbed.append((username, url))
+            not_subbed.append((chat_id, url))
     return not_subbed
 
 
 def sub_keyboard(not_subbed):
     kb = []
-    for username, url in not_subbed:
-        kb.append([InlineKeyboardButton(text=f"📢 Подписаться на {username}", url=url)])
+    for i, (chat_id, url) in enumerate(not_subbed, 1):
+        kb.append([InlineKeyboardButton(text=f"📢 Подписаться на канал #{i}", url=url)])
     kb.append([InlineKeyboardButton(text="✅ Проверить", callback_data="check_sub")])
     return InlineKeyboardMarkup(inline_keyboard=kb)
 
@@ -818,7 +819,7 @@ FAQ = {
 }
 
 
-# ================= СТАРТ =================
+# ================= СТАРТ / ХЕЛП =================
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
     not_subbed = await check_subscriptions(message.from_user.id)
