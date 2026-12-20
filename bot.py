@@ -203,8 +203,41 @@ def save_bookmarks(): save_json(BOOKMARKS_FILE, BOOKMARKS)
 def save_warns(): save_json(WARNS_FILE, WARNS)
 
 
+# ================= ПРАВА =================
+def get_mod_info(username: str):
+    for u, info in DATA["mods"].items():
+        if u.lower() == username.lower(): return info
+    return None
+
+
+def get_level(user) -> int:
+    if user.id == MAIN_ADMIN: return 6
+    username = (user.username or "").lower()
+    if username:
+        info = get_mod_info(username)
+        if info: return int(info.get("level", 0))
+    return 0
+
+
+def is_mod(user) -> bool: return get_level(user) >= 1
+def can_add_mods(user) -> bool: return get_level(user) >= 4
+def can_edit_content(user) -> bool: return get_level(user) >= 5
+def can_mute(user) -> bool: return get_level(user) >= 2
+def can_ban(user) -> bool: return get_level(user) >= 3
+def can_vip(user) -> bool: return get_level(user) >= 4
+
+
 # ================= FORCE SUB =================
 async def check_subscriptions(user_id: int) -> list:
+    # Владелец всегда проходит
+    if user_id == MAIN_ADMIN:
+        return []
+    # Модераторы тоже
+    user_info = PROFILES.get(str(user_id), {})
+    username = (user_info.get("username") or "").lower()
+    if username and get_mod_info(username):
+        return []
+
     not_subbed = []
     for chat_id, url in FORCE_CHANNELS:
         try:
@@ -268,16 +301,18 @@ def get_profile(user_id: int):
     uid = str(user_id)
     if uid not in PROFILES:
         now = time.time()
-        PROFILES[uid] = {"first_seen": now, "last_active": now, "reputation": 0, "desc": ""}
+        PROFILES[uid] = {"first_seen": now, "last_active": now, "reputation": 0, "desc": "", "username": ""}
         save_profiles()
     return PROFILES[uid]
 
 
-def update_profile_activity(user_id: int):
+def update_profile_activity(user_id: int, username: str = ""):
     uid = str(user_id)
     if uid not in PROFILES:
         get_profile(user_id)
     PROFILES[uid]["last_active"] = time.time()
+    if username:
+        PROFILES[uid]["username"] = username
     save_profiles()
 
 
@@ -291,7 +326,7 @@ def record_message(user):
     if len(STATS[uid]["messages"]) > 5000:
         STATS[uid]["messages"] = STATS[uid]["messages"][-5000:]
     save_stats()
-    update_profile_activity(user.id)
+    update_profile_activity(user.id, user.username or "")
 
 
 def top_by_period(period: str, limit: int = 10, vip_only: bool = False):
@@ -497,57 +532,6 @@ def add_bookmark(user_id: int, text: str):
     BOOKMARKS.setdefault(uid, [])
     BOOKMARKS[uid].append({"text": text[:200], "time": time.time()})
     save_bookmarks()
-
-
-# ================= ПРАВА =================
-def get_mod_info(username: str):
-    for u, info in DATA["mods"].items():
-        if u.lower() == username.lower(): return info
-    return None
-
-
-def get_level(user) -> int:
-    if user.id == MAIN_ADMIN: return 6
-    username = (user.username or "").lower()
-    if username:
-        info = get_mod_info(username)
-        if info: return int(info.get("level", 0))
-    return 0
-
-
-def is_mod(user) -> bool: return get_level(user) >= 1
-def can_add_mods(user) -> bool: return get_level(user) >= 4
-def can_edit_content(user) -> bool: return get_level(user) >= 5
-def can_mute(user) -> bool: return get_level(user) >= 2
-def can_ban(user) -> bool: return get_level(user) >= 3
-def can_vip(user) -> bool: return get_level(user) >= 4
-
-
-def find_id_by_username(username: str):
-    uname = username.lower().lstrip("@")
-    if uname in USER_CACHE: return USER_CACHE[uname]
-    for q in QUESTIONS:
-        if (q.get("username") or "").lower() == uname: return q["id"]
-    return None
-
-
-def is_bad_content(text: str) -> bool:
-    if not text: return False
-    low = text.lower()
-    return any(word in low for word in BAD_WORDS)
-
-
-def has_link(text: str) -> bool:
-    if not text: return False
-    return bool(LINK_REGEX.search(text))
-
-
-def is_caps(text: str) -> bool:
-    if not text or len(text) < 8: return False
-    letters = [c for c in text if c.isalpha()]
-    if len(letters) < 6: return False
-    caps = sum(1 for c in letters if c.isupper())
-    return caps / len(letters) > 0.7
 
 
 # ================= ВАРНЫ =================
@@ -822,6 +806,9 @@ FAQ = {
 # ================= СТАРТ / ХЕЛП =================
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
+    if message.chat.type == "channel":
+        return
+
     not_subbed = await check_subscriptions(message.from_user.id)
     if not_subbed:
         await message.answer(
@@ -856,6 +843,8 @@ async def cmd_start(message: Message):
 
 @dp.message(Command("help", "помощь"))
 async def cmd_help(message: Message):
+    if message.chat.type == "channel":
+        return
     await message.answer(
         f"❓ <b>Помощь</b>\n\n"
         f"📦 <b>Поиск файлов:</b>\n"
@@ -889,6 +878,8 @@ async def cmd_help(message: Message):
 
 @dp.message(Command("команды", "commands", "cmd"))
 async def cmd_commands(message: Message):
+    if message.chat.type == "channel":
+        return
     lvl = get_level(message.from_user)
     text = (
         f"📖 <b>Все команды</b>\n\n"
@@ -925,16 +916,22 @@ async def cmd_commands(message: Message):
 
 @dp.message(Command("versions", "версии"))
 async def cmd_versions(message: Message):
+    if message.chat.type == "channel":
+        return
     await message.answer("📱 <b>Выбери версию PUBG (APK и OBB):</b>", reply_markup=versions_menu(), parse_mode="HTML")
 
 
 @dp.message(Command("video", "видео"))
 async def cmd_video(message: Message):
+    if message.chat.type == "channel":
+        return
     await message.answer("🎬 <b>Видео-инструкции:</b>\nВыбери, что посмотреть 👇", reply_markup=video_menu(), parse_mode="HTML")
 
 
 @dp.message(Command("contacts", "контакты"))
 async def cmd_contacts(message: Message):
+    if message.chat.type == "channel":
+        return
     await message.answer(
         f"📞 <b>Контакты</b>\n\n"
         f"👑 Владелец: @yami_owner\n"
@@ -948,6 +945,8 @@ async def cmd_contacts(message: Message):
 
 @dp.message(Command("faq", "частые"))
 async def cmd_faq(message: Message):
+    if message.chat.type == "channel":
+        return
     await message.answer(
         f"❓ <b>Частые вопросы</b>\n\n"
         f"• как установить\n• где скачать\n• не работает\n"
@@ -958,11 +957,15 @@ async def cmd_faq(message: Message):
 
 @dp.message(Command("rules", "правила"))
 async def cmd_rules(message: Message):
+    if message.chat.type == "channel":
+        return
     await message.answer(DATA["rules"], parse_mode="HTML")
 
 
 @dp.message(Command("info", "инфо"))
 async def cmd_info(message: Message):
+    if message.chat.type == "channel":
+        return
     await message.answer(
         f"🤖 <b>О боте</b>\n\n"
         f"Я — <b>Yami Support</b>, официальный помощник канала <b>PUBG APK OBB</b>.\n"
@@ -975,11 +978,15 @@ async def cmd_info(message: Message):
 
 @dp.message(Command("ping", "пинг"))
 async def cmd_ping(message: Message):
+    if message.chat.type == "channel":
+        return
     await message.answer("🏓 <b>Pong!</b> Бот работает.", parse_mode="HTML")
 
 
 @dp.message(Command("автомуть", "automute"))
 async def cmd_automute(message: Message):
+    if message.chat.type == "channel":
+        return
     global AUTO_MUTE_18
     if not is_mod(message.from_user):
         await message.answer("❌ Только для модераторов.")
@@ -1001,6 +1008,8 @@ async def cmd_automute(message: Message):
 
 @dp.message(Command("антиспам", "antispam"))
 async def cmd_antispam(message: Message):
+    if message.chat.type == "channel":
+        return
     global ANTISPAM_ENABLED
     if not is_mod(message.from_user):
         await message.answer("❌ Только для модераторов.")
@@ -1026,6 +1035,8 @@ async def cmd_antispam(message: Message):
 
 @dp.message(Command("топ", "top"))
 async def cmd_top(message: Message):
+    if message.chat.type == "channel":
+        return
     parts = message.text.split()
     period = parts[1].lower() if len(parts) > 1 else "all"
     if period in ("день", "day"): label, key = "за день", "day"
@@ -1047,6 +1058,8 @@ async def cmd_top(message: Message):
 
 @dp.message(Command("viptop", "виптоп"))
 async def cmd_viptop(message: Message):
+    if message.chat.type == "channel":
+        return
     top = top_by_period("all", limit=10, vip_only=True)
     if not top:
         await message.answer("💎 <b>VIP-пользователей пока нет.</b>", parse_mode="HTML")
@@ -1065,6 +1078,8 @@ async def cmd_viptop(message: Message):
 # ================= ПРОФИЛЬ =================
 @dp.message(Command("profile", "ктоя", "профиль"))
 async def cmd_profile(message: Message):
+    if message.chat.type == "channel":
+        return
     target = message.reply_to_message.from_user if message.reply_to_message else message.from_user
     prof = get_profile(target.id)
     stat = STATS.get(str(target.id), {})
@@ -1163,6 +1178,8 @@ async def cb_profile_buttons(callback: CallbackQuery):
 
 @dp.message(Command("setdesc", "описание"))
 async def cmd_setdesc(message: Message):
+    if message.chat.type == "channel":
+        return
     parts = message.text.split(maxsplit=1)
     if len(parts) < 2:
         await message.answer("Использование: /setdesc <текст>")
@@ -1175,6 +1192,8 @@ async def cmd_setdesc(message: Message):
 
 @dp.message(Command("rep", "репутация"))
 async def cmd_rep(message: Message):
+    if message.chat.type == "channel":
+        return
     if not message.reply_to_message:
         await message.answer("⚠️ Ответь на сообщение пользователя: /rep + или /rep -")
         return
@@ -1199,6 +1218,8 @@ async def cmd_rep(message: Message):
 
 @dp.message(Command("rewards", "награды"))
 async def cmd_rewards(message: Message):
+    if message.chat.type == "channel":
+        return
     target = message.reply_to_message.from_user if message.reply_to_message else message.from_user
     rewards = get_rewards(target.id)
     text = f"🏆 <b>Награды {html.quote(target.first_name)}</b>\n\n"
@@ -1208,6 +1229,8 @@ async def cmd_rewards(message: Message):
 
 @dp.message(Command("circle", "кружок"))
 async def cmd_circle(message: Message):
+    if message.chat.type == "channel":
+        return
     parts = message.text.split(maxsplit=3)
     if len(parts) < 2:
         await message.answer(
@@ -1255,6 +1278,8 @@ async def cmd_circle(message: Message):
 
 @dp.message(Command("bookmark", "закладка"))
 async def cmd_bookmark(message: Message):
+    if message.chat.type == "channel":
+        return
     parts = message.text.split(maxsplit=1)
     if len(parts) < 2:
         await message.answer("🔖 <b>Закладка</b>\n\n• <code>/bookmark текст</code> — добавить\n• <code>/bookmarks</code> — список", parse_mode="HTML")
@@ -1265,6 +1290,8 @@ async def cmd_bookmark(message: Message):
 
 @dp.message(Command("bookmarks", "закладки"))
 async def cmd_bookmarks(message: Message):
+    if message.chat.type == "channel":
+        return
     bms = BOOKMARKS.get(str(message.from_user.id), [])
     if not bms:
         await message.answer("📭 Закладок пока нет.")
@@ -1278,6 +1305,8 @@ async def cmd_bookmarks(message: Message):
 
 @dp.message(Command("privileges", "привилегии", "perks", "vipinfo", "вип"))
 async def cmd_privileges(message: Message):
+    if message.chat.type == "channel":
+        return
     vip = get_vip(message.from_user.id)
     if vip:
         info = get_vip_level_info(vip)
@@ -1309,6 +1338,8 @@ async def cmd_privileges(message: Message):
 # ================= VIP =================
 @dp.message(Command("vip"))
 async def cmd_vip(message: Message):
+    if message.chat.type == "channel":
+        return
     if not can_vip(message.from_user):
         await message.answer("❌ Только уровень 4+ может выдавать VIP.")
         return
@@ -1369,6 +1400,8 @@ async def cmd_vip(message: Message):
 
 @dp.message(Command("unvip", "снятьвип"))
 async def cmd_unvip(message: Message):
+    if message.chat.type == "channel":
+        return
     if not can_vip(message.from_user):
         await message.answer("❌ Только уровень 4+ может снимать VIP.")
         return
@@ -1382,6 +1415,8 @@ async def cmd_unvip(message: Message):
 
 @dp.message(Command("myvip", "мойвип"))
 async def cmd_myvip(message: Message):
+    if message.chat.type == "channel":
+        return
     vip = get_vip(message.from_user.id)
     if not vip:
         await message.answer(
@@ -1397,6 +1432,8 @@ async def cmd_myvip(message: Message):
 
 @dp.message(Command("viplist", "списоквип", "випы"))
 async def cmd_viplist(message: Message):
+    if message.chat.type == "channel":
+        return
     if not VIP:
         await message.answer("💎 <b>VIP-пользователей пока нет.</b>", parse_mode="HTML")
         return
@@ -1419,6 +1456,8 @@ async def cmd_viplist(message: Message):
 
 @dp.message(Command("vipnick", "випник"))
 async def cmd_vipnick(message: Message):
+    if message.chat.type == "channel":
+        return
     if not is_vip(message.from_user.id):
         await message.answer("❌ Только для VIP-пользователей.")
         return
@@ -1442,6 +1481,8 @@ async def cmd_vipnick(message: Message):
 
 @dp.message(Command("mrp"))
 async def cmd_mrp(message: Message):
+    if message.chat.type == "channel":
+        return
     if not is_vip(message.from_user.id):
         await message.answer("❌ Только для VIP-пользователей.")
         return
@@ -1487,6 +1528,8 @@ async def cmd_mrp(message: Message):
 
 @dp.message(Command("title", "титул"))
 async def cmd_title(message: Message):
+    if message.chat.type == "channel":
+        return
     if not is_vip(message.from_user.id):
         await message.answer("❌ Только для VIP-пользователей.")
         return
@@ -1505,6 +1548,8 @@ async def cmd_title(message: Message):
 
 @dp.message(Command("viroll", "випроул"))
 async def cmd_viroll(message: Message):
+    if message.chat.type == "channel":
+        return
     if not is_mod(message.from_user):
         await message.answer("❌ Только для модераторов.")
         return
@@ -1529,6 +1574,8 @@ async def cmd_viroll(message: Message):
 # ================= ВОПРОСЫ / ПРЕДЛОЖЕНИЯ =================
 @dp.message(Command("вопросы", "вопрос"))
 async def cmd_questions(message: Message):
+    if message.chat.type == "channel":
+        return
     if not QUESTIONS:
         await message.answer("📭 <b>Вопросов пока нет.</b>\n\nЗадай свой вопрос в личке боту: @YamiSupportBot", parse_mode="HTML")
         return
@@ -1558,6 +1605,8 @@ async def handle_suggestion(message: Message, text: str):
 
 @dp.message(Command("предложение", "идея"))
 async def cmd_suggestion(message: Message):
+    if message.chat.type == "channel":
+        return
     parts = message.text.split(maxsplit=1)
     if len(parts) < 2:
         pending_suggestion.add(message.from_user.id)
@@ -1568,6 +1617,8 @@ async def cmd_suggestion(message: Message):
 
 @dp.message(Command("предложения", "идеи"))
 async def cmd_suggestions(message: Message):
+    if message.chat.type == "channel":
+        return
     if not SUGGESTIONS:
         await message.answer("📭 <b>Предложений пока нет.</b>\n\nОтправь своё: /предложение &lt;текст&gt;", parse_mode="HTML")
         return
@@ -1581,6 +1632,8 @@ async def cmd_suggestions(message: Message):
 
 @dp.message(Command("модераторы", "модеры", "moders"))
 async def cmd_moderators(message: Message):
+    if message.chat.type == "channel":
+        return
     if not DATA["mods"]:
         await message.answer("👮 <b>Модераторов пока нет.</b>", parse_mode="HTML")
         return
@@ -1622,6 +1675,8 @@ async def assign_rank(message: Message, level: int):
 
 @dp.message(Command("addmod", "добавить"))
 async def cmd_addmod(message: Message):
+    if message.chat.type == "channel":
+        return
     if not can_add_mods(message.from_user):
         await message.answer("❌ Только уровень 4+ может добавлять админов/модеров.")
         return
@@ -1650,6 +1705,8 @@ async def cmd_addmod(message: Message):
 
 @dp.message(Command("заместитель", "zam"))
 async def cmd_set_zam(message: Message):
+    if message.chat.type == "channel":
+        return
     if not can_add_mods(message.from_user): await message.answer("❌ Только уровень 4+."); return
     if get_level(message.from_user) <= 5: await message.answer("❌ Только владелец (6 ур.) может назначить заместителя."); return
     await assign_rank(message, 5)
@@ -1657,6 +1714,8 @@ async def cmd_set_zam(message: Message):
 
 @dp.message(Command("старший", "star"))
 async def cmd_set_star(message: Message):
+    if message.chat.type == "channel":
+        return
     if not can_add_mods(message.from_user): await message.answer("❌ Только уровень 4+."); return
     if get_level(message.from_user) <= 4: await message.answer("❌ Нельзя назначить уровень выше или равный своему."); return
     await assign_rank(message, 4)
@@ -1664,6 +1723,8 @@ async def cmd_set_star(message: Message):
 
 @dp.message(Command("модератор", "moder"))
 async def cmd_set_moder(message: Message):
+    if message.chat.type == "channel":
+        return
     if not can_add_mods(message.from_user): await message.answer("❌ Только уровень 4+."); return
     if get_level(message.from_user) <= 3: await message.answer("❌ Нельзя назначить уровень выше или равный своему."); return
     await assign_rank(message, 3)
@@ -1671,6 +1732,8 @@ async def cmd_set_moder(message: Message):
 
 @dp.message(Command("хелпер", "helper"))
 async def cmd_set_helper(message: Message):
+    if message.chat.type == "channel":
+        return
     if not can_add_mods(message.from_user): await message.answer("❌ Только уровень 4+."); return
     if get_level(message.from_user) <= 2: await message.answer("❌ Нельзя назначить уровень выше или равный своему."); return
     await assign_rank(message, 2)
@@ -1678,6 +1741,8 @@ async def cmd_set_helper(message: Message):
 
 @dp.message(Command("delmod", "удалить"))
 async def cmd_delmod(message: Message):
+    if message.chat.type == "channel":
+        return
     if not can_add_mods(message.from_user): await message.answer("❌ Только уровень 4+."); return
     parts = message.text.split(maxsplit=1)
     if len(parts) < 2: await message.answer("Использование: /delmod @username"); return
@@ -1694,6 +1759,8 @@ async def cmd_delmod(message: Message):
 
 @dp.message(Command("mods", "админы"))
 async def cmd_mods(message: Message):
+    if message.chat.type == "channel":
+        return
     if not is_mod(message.from_user): await message.answer("❌ Только для модераторов."); return
     if not DATA["mods"]: await message.answer("👮 Админов/модеров пока нет."); return
     text = "👮 <b>Список админов/модеров:</b>\n\n"
@@ -1708,6 +1775,8 @@ async def cmd_mods(message: Message):
 
 @dp.message(Command("setrules", "задатьправила"))
 async def cmd_setrules(message: Message):
+    if message.chat.type == "channel":
+        return
     if not can_edit_content(message.from_user): await message.answer("❌ Только уровень 5+."); return
     new_rules = message.text.split(maxsplit=1)
     if len(new_rules) < 2: await message.answer("Использование: /setrules <текст>"); return
@@ -1718,6 +1787,8 @@ async def cmd_setrules(message: Message):
 
 @dp.message(Command("setwelcome", "задатьприветствие"))
 async def cmd_setwelcome(message: Message):
+    if message.chat.type == "channel":
+        return
     if not can_edit_content(message.from_user): await message.answer("❌ Только уровень 5+."); return
     new_welcome = message.text.split(maxsplit=1)
     if len(new_welcome) < 2: await message.answer("Использование: /setwelcome <текст>"); return
@@ -1753,6 +1824,8 @@ async def _resolve_target(message: Message, allow_self: bool = False):
 
 @dp.message(Command("warn", "варн"))
 async def cmd_warn(message: Message):
+    if message.chat.type == "channel":
+        return
     if not can_mute(message.from_user): await message.answer("❌ Недостаточно прав (нужен уровень 2+)."); return
     target_id, target_name, reason = await _resolve_target(message)
     if target_id is None: return
@@ -1770,6 +1843,8 @@ async def cmd_warn(message: Message):
 
 @dp.message(Command("unwarn", "снятьварн", "унварн"))
 async def cmd_unwarn(message: Message):
+    if message.chat.type == "channel":
+        return
     if not can_mute(message.from_user): await message.answer("❌ Недостаточно прав (нужен уровень 2+)."); return
     target_id, target_name, reason = await _resolve_target(message)
     if target_id is None: return
@@ -1785,6 +1860,8 @@ async def cmd_unwarn(message: Message):
 
 @dp.message(Command("clearwarns", "очиститьварны"))
 async def cmd_clearwarns(message: Message):
+    if message.chat.type == "channel":
+        return
     if not can_add_mods(message.from_user): await message.answer("❌ Только уровень 4+."); return
     target_id, target_name, _ = await _resolve_target(message)
     if target_id is None: return
@@ -1794,6 +1871,8 @@ async def cmd_clearwarns(message: Message):
 
 @dp.message(Command("warns", "варны", "варнлист", "warnlist"))
 async def cmd_warns_list(message: Message):
+    if message.chat.type == "channel":
+        return
     target_id, target_name, _ = await _resolve_target(message, allow_self=True)
     if target_id is None: return
     warns = get_user_warns(target_id)
@@ -1810,6 +1889,8 @@ async def cmd_warns_list(message: Message):
 
 @dp.message(Command("mute", "мут"))
 async def cmd_mute(message: Message):
+    if message.chat.type == "channel":
+        return
     if not can_mute(message.from_user): await message.answer("❌ Недостаточно прав."); return
     target_id, target_name, _ = await _resolve_target(message)
     if target_id is None: return
@@ -1820,6 +1901,8 @@ async def cmd_mute(message: Message):
 
 @dp.message(Command("unmute", "размут"))
 async def cmd_unmute(message: Message):
+    if message.chat.type == "channel":
+        return
     if not can_mute(message.from_user): await message.answer("❌ Недостаточно прав."); return
     target_id, target_name, _ = await _resolve_target(message)
     if target_id is None: return
@@ -1830,6 +1913,8 @@ async def cmd_unmute(message: Message):
 
 @dp.message(Command("бан", "ban"))
 async def cmd_ban(message: Message):
+    if message.chat.type == "channel":
+        return
     if not can_ban(message.from_user): await message.answer("❌ Недостаточно прав (нужен уровень 3+)."); return
     target_id, target_name, _ = await _resolve_target(message)
     if target_id is None: return
@@ -1842,6 +1927,8 @@ async def cmd_ban(message: Message):
 
 @dp.message(Command("разбан", "unban"))
 async def cmd_unban(message: Message):
+    if message.chat.type == "channel":
+        return
     if not can_ban(message.from_user): await message.answer("❌ Недостаточно прав (нужен уровень 3+)."); return
     target_id, target_name, _ = await _resolve_target(message)
     if target_id is None: return
@@ -1854,6 +1941,8 @@ async def cmd_unban(message: Message):
 
 @dp.message(Command("кик", "kick"))
 async def cmd_kick(message: Message):
+    if message.chat.type == "channel":
+        return
     if not can_ban(message.from_user): await message.answer("❌ Недостаточно прав (нужен уровень 3+)."); return
     target_id, target_name, _ = await _resolve_target(message)
     if target_id is None: return
@@ -1985,19 +2074,33 @@ async def cb_kr_obb(callback: CallbackQuery):
 
 @dp.chat_member()
 async def on_new_member(event: ChatMemberUpdated):
+    # Приветствие ТОЛЬКО в группах/супергруппах, НЕ в каналах
+    if event.chat.type == "channel":
+        return
     if event.new_chat_member.status == ChatMemberStatus.MEMBER:
         user = event.new_chat_member.user
         welcome = DATA["welcome"].replace("{name}", html.quote(user.first_name))
-        await event.answer(welcome + "\n\n" + DATA["rules"], parse_mode="HTML")
+        try:
+            await event.answer(welcome + "\n\n" + DATA["rules"], parse_mode="HTML")
+        except Exception:
+            pass
 
 
 # ================= ОСНОВНОЙ ОБРАБОТЧИК =================
 @dp.message(F.text)
 async def handle_text(message: Message):
+    # 1. Игнорируем ботов
     if message.from_user and message.from_user.is_bot:
         return
+
+    # 2. Бот МОЛЧИТ в каналах (переходник, проверочные каналы и т.д.)
+    if message.chat.type == "channel":
+        return
+
+    # 3. Пропускаем команды, обработанные выше
     if message.text.lower().startswith(("/start", "/help", "/помощь")):
         return
+
     if message.text.startswith("/"):
         allowed = [
             "/versions", "/версии", "/video", "/видео", "/contacts", "/контакты",
@@ -2027,7 +2130,7 @@ async def handle_text(message: Message):
     if message.chat.type != "private" and message.from_user.username:
         USER_CACHE[message.from_user.username.lower()] = message.from_user.id
 
-    # Проверка подписки в личке
+    # 4. Проверка подписки в ЛИЧКЕ
     if message.chat.type == "private":
         not_subbed = await check_subscriptions(user_id)
         if not_subbed:
@@ -2038,6 +2141,7 @@ async def handle_text(message: Message):
             )
             return
 
+    # 5. Антиспам / фильтры только в группах
     if message.chat.type != "private":
         if await handle_spam(message): return
 
@@ -2072,11 +2176,13 @@ async def handle_text(message: Message):
                 await message.answer(f"🚫 {html.quote(message.from_user.first_name)} замучен на 24 часа за 18+ контент.", parse_mode="HTML")
             return
 
+    # 6. Ожидание предложения
     if user_id in pending_suggestion:
         pending_suggestion.discard(user_id)
         await handle_suggestion(message, message.text)
         return
 
+    # 7. Ответ админа на вопрос
     if user_id in pending_reply and is_mod(message.from_user):
         target_id = pending_reply.pop(user_id)
         try:
@@ -2086,24 +2192,28 @@ async def handle_text(message: Message):
             await message.answer(f"❌ Не удалось отправить: {e}")
         return
 
+    # 8. Учёт активности в чате
     if message.chat.type != "private":
         record_message(message.from_user)
         await check_auto_vip(message.from_user, message.chat.id)
         if not (message.text.startswith("!") or message.text.startswith("/") or message.reply_to_message):
             return
 
+    # 9. Анти-флуд 2 сек
     now = time.time()
     if user_id in last_msg and now - last_msg[user_id] < COOLDOWN:
         return
     last_msg[user_id] = now
     text = message.text.lower()
 
+    # 10. Личные РП-команды VIP
     if message.chat.type != "private" and is_vip(user_id) and text:
         first_word = text.split()[0].lstrip("/!") if text else ""
         if first_word in MRP and MRP[first_word]["owner"] == user_id:
             await message.answer(f"🔹 <b>{html.quote(first_word)}</b>\n{html.quote(MRP[first_word]['text'])}", parse_mode="HTML")
             return
 
+    # 11. Быстрые команды
     if text.startswith("!видео") or text.startswith("!video"):
         await cmd_video(message)
         return
@@ -2122,6 +2232,7 @@ async def handle_text(message: Message):
             await message.answer(answer, parse_mode="HTML", disable_web_page_preview=True)
             return
 
+    # 12. Вопрос в личке
     if message.chat.type == "private":
         QUESTIONS.append({"id": user_id, "name": message.from_user.first_name, "username": message.from_user.username, "text": message.text})
         vip_mark = " 💎 VIP" if is_vip(user_id) else ""
@@ -2141,6 +2252,7 @@ async def handle_text(message: Message):
             await message.answer("🤔 Не понял вопрос. Попробуй:\n• <code>!гл</code>, <code>!вн</code>, <code>!кр</code>\n• /versions\n• /help", parse_mode="HTML")
 
 
+# ================= ЗАПУСК =================
 async def main():
     await bot.delete_webhook(drop_pending_updates=True)
     me = await bot.get_me()
