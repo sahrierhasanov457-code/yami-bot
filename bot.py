@@ -1,5 +1,7 @@
 import asyncio
 import time
+import json
+import os
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command
 from aiogram.types import (
@@ -11,7 +13,7 @@ from aiogram.types import ChatMemberUpdated
 # ================= НАСТРОЙКИ =================
 BOT_TOKEN = "9133950532:AAEJhUsYSTJMHBNoQhgkftKc-fQNFodf3SI"
 BOT_USERNAME = "YamiHelperRuBot"
-ADMINS = [6651162202]
+MAIN_ADMIN = 6651162202
 
 CHANNEL = "https://t.me/pubgmobileapkobbofficial"
 CHAT = "https://t.me/+tAXgewTlgRQ5MWQy"
@@ -19,6 +21,8 @@ TUTORIALS = "https://t.me/+Whd60yxMt2IwN2My"
 PRIVATE_SOFT = "https://t.me/+ccZ9dbiyxl40NWFi"
 OWNER = "https://t.me/yami_owner"
 MANAGER = "https://t.me/TTBUBLIKI"
+
+DATA_FILE = "data.json"
 
 # ================= ФАЙЛЫ (APK / OBB) =================
 FILES = {
@@ -67,6 +71,43 @@ last_msg = {}
 COOLDOWN = 2
 pending_reply = {}
 QUESTIONS = []
+
+# ================= ХРАНЕНИЕ НАСТРОЕК =================
+DEFAULT_DATA = {
+    "mods": {},
+    "rules": (
+        "📜 <b>Правила чата:</b>\n"
+        "1. Без спама и рекламы\n"
+        "2. Без оскорблений\n"
+        "3. Вопросы — по теме\n"
+        "4. Ссылки только по делу"
+    ),
+    "welcome": (
+        "👋 Привет, <b>{name}</b>!\n\n"
+        "Добро пожаловать в <b>Chatik YAMI</b> 🎮\n\n"
+        "📌 Навигация — в закреплённом сообщении.\n"
+        "❓ Вопросы — в личке боту @YamiHelperRuBot."
+    ),
+}
+
+def load_data():
+    if os.path.exists(DATA_FILE):
+        try:
+            with open(DATA_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return DEFAULT_DATA.copy()
+    return DEFAULT_DATA.copy()
+
+def save_data(data):
+    with open(DATA_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+DATA = load_data()
+
+def get_admins():
+    """Главный админ + модераторы из базы."""
+    return [MAIN_ADMIN] + [int(x) for x in DATA["mods"].keys()]
 
 # ================= КЛАВИАТУРЫ =================
 def main_menu():
@@ -242,14 +283,7 @@ async def cmd_faq(message: Message):
 
 @dp.message(Command("rules"))
 async def cmd_rules(message: Message):
-    await message.answer(
-        "📜 <b>Правила канала:</b>\n"
-        "1. Без спама и рекламы\n"
-        "2. Без оскорблений\n"
-        "3. Вопросы — в чат\n"
-        "4. Ссылки только по делу\n\n"
-        "Нарушение = бан."
-    )
+    await message.answer(DATA["rules"], parse_mode="HTML")
 
 @dp.message(Command("info"))
 async def cmd_info(message: Message):
@@ -294,7 +328,7 @@ async def cmd_slot(message: Message):
 # ================= КОМАНДА ДЛЯ АДМИНА: /ВОПРОСЫ =================
 @dp.message(Command("вопросы"))
 async def cmd_questions(message: Message):
-    if message.from_user.id not in ADMINS:
+    if message.from_user.id not in get_admins():
         await message.answer("❌ Только для администраторов.")
         return
 
@@ -313,10 +347,108 @@ async def cmd_questions(message: Message):
 
     await message.answer(text, parse_mode="HTML")
 
+# ================= УПРАВЛЕНИЕ МОДЕРАТОРАМИ =================
+@dp.message(Command("addmod"))
+async def cmd_addmod(message: Message):
+    if message.from_user.id != MAIN_ADMIN:
+        await message.answer("❌ Только главный админ может добавлять модераторов.")
+        return
+
+    parts = message.text.split(maxsplit=2)
+    if len(parts) < 2:
+        await message.answer("Использование: /addmod <id> [тег]")
+        return
+
+    try:
+        mod_id = int(parts[1])
+        tag = parts[2] if len(parts) > 2 else ""
+        DATA["mods"][str(mod_id)] = tag
+        save_data(DATA)
+        await message.answer(f"✅ Модератор {mod_id} ({tag}) добавлен.")
+    except ValueError:
+        await message.answer("ID должен быть числом.")
+
+@dp.message(Command("delmod"))
+async def cmd_delmod(message: Message):
+    if message.from_user.id != MAIN_ADMIN:
+        await message.answer("❌ Только главный админ.")
+        return
+
+    parts = message.text.split()
+    if len(parts) < 2:
+        await message.answer("Использование: /delmod <id>")
+        return
+
+    mod_id = parts[1]
+    if mod_id in DATA["mods"]:
+        del DATA["mods"][mod_id]
+        save_data(DATA)
+        await message.answer(f"✅ Модератор {mod_id} удалён.")
+    else:
+        await message.answer("Такого модератора нет.")
+
+@dp.message(Command("mods"))
+async def cmd_mods(message: Message):
+    if message.from_user.id not in get_admins():
+        await message.answer("❌ Только для администраторов.")
+        return
+
+    if not DATA["mods"]:
+        await message.answer("👮 Модераторов пока нет.")
+        return
+
+    text = "👮 <b>Список модераторов:</b>\n\n"
+    for mod_id, tag in DATA["mods"].items():
+        text += f"• <code>{mod_id}</code> — {tag}\n"
+    await message.answer(text, parse_mode="HTML")
+
+# ================= УПРАВЛЕНИЕ ПРАВИЛАМИ И ПРИВЕТСТВИЕМ =================
+@dp.message(Command("setrules"))
+async def cmd_setrules(message: Message):
+    if message.from_user.id != MAIN_ADMIN:
+        await message.answer("❌ Только главный админ.")
+        return
+
+    new_rules = message.text.replace("/setrules", "").strip()
+    if not new_rules:
+        await message.answer("Использование: /setrules <текст правил>")
+        return
+
+    DATA["rules"] = new_rules
+    save_data(DATA)
+    await message.answer("✅ Правила обновлены.")
+
+@dp.message(Command("setwelcome"))
+async def cmd_setwelcome(message: Message):
+    if message.from_user.id != MAIN_ADMIN:
+        await message.answer("❌ Только главный админ.")
+        return
+
+    new_welcome = message.text.replace("/setwelcome", "").strip()
+    if not new_welcome:
+        await message.answer("Использование: /setwelcome <текст приветствия>")
+        return
+
+    DATA["welcome"] = new_welcome
+    save_data(DATA)
+    await message.answer("✅ Приветствие обновлено.")
+
+@dp.message(Command("showrules"))
+async def cmd_showrules(message: Message):
+    if message.from_user.id not in get_admins():
+        return
+    await message.answer(DATA["rules"], parse_mode="HTML")
+
+@dp.message(Command("showwelcome"))
+async def cmd_showwelcome(message: Message):
+    if message.from_user.id not in get_admins():
+        return
+    await message.answer(DATA["welcome"], parse_mode="HTML")
+
 # ================= КНОПКА ОТВЕТИТЬ (АДМИН) =================
 @dp.callback_query(F.data.startswith("reply_"))
 async def cb_reply(callback: CallbackQuery):
-    if callback.from_user.id not in ADMINS:
+    if callback.from_user.id not in get_admins():
         await callback.answer("Только для администраторов.", show_alert=True)
         return
 
@@ -334,16 +466,9 @@ async def cb_reply(callback: CallbackQuery):
 async def on_new_member(event: ChatMemberUpdated):
     if event.new_chat_member.status == ChatMemberStatus.MEMBER:
         user = event.new_chat_member.user
+        welcome = DATA["welcome"].format(name=user.first_name)
         await event.answer(
-            f"👋 Привет, <b>{user.first_name}</b>!\n\n"
-            "Добро пожаловать в <b>Chatik YAMI</b> 🎮\n\n"
-            "📜 <b>Правила чата:</b>\n"
-            "1. Без спама и рекламы\n"
-            "2. Без оскорблений\n"
-            "3. Вопросы — по теме\n"
-            "4. Ссылки только по делу\n\n"
-            "📌 Навигация — в закреплённом сообщении.\n"
-            "❓ Вопросы — в личке боту @YamiHelperRuBot.",
+            welcome + "\n\n" + DATA["rules"],
             parse_mode="HTML"
         )
 
@@ -359,7 +484,9 @@ async def handle_text(message: Message):
         allowed = [
             "/start", "/help", "/versions", "/video", "/contacts",
             "/faq", "/rules", "/info", "/ping", "/вопросы",
-            "/dice", "/dart", "/ball", "/football", "/bowling", "/slot"
+            "/dice", "/dart", "/ball", "/football", "/bowling", "/slot",
+            "/addmod", "/delmod", "/mods", "/setrules", "/setwelcome",
+            "/showrules", "/showwelcome"
         ]
         if not any(message.text.lower().startswith(cmd) for cmd in allowed):
             return
@@ -367,7 +494,7 @@ async def handle_text(message: Message):
     user_id = message.from_user.id
 
     # 3. Если админ сейчас отвечает пользователю — перехватываем сообщение
-    if user_id in pending_reply and user_id in ADMINS:
+    if user_id in pending_reply and user_id in get_admins():
         target_id = pending_reply.pop(user_id)
         try:
             await bot.send_message(
@@ -440,7 +567,7 @@ async def handle_text(message: Message):
             f"{message.text}"
         )
         sent = False
-        for admin_id in ADMINS:
+        for admin_id in get_admins():
             try:
                 await bot.send_message(
                     admin_id,
