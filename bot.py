@@ -63,9 +63,8 @@ dp = Dispatcher()
 
 last_msg = {}
 COOLDOWN = 2
-
-# Хранилище: кому отвечает админ (user_id админа -> id пользователя)
 pending_reply = {}
+QUESTIONS = []
 
 # ================= КЛАВИАТУРЫ =================
 def main_menu():
@@ -263,6 +262,28 @@ async def cmd_info(message: Message):
 async def cmd_ping(message: Message):
     await message.answer("🏓 Pong! Бот работает.")
 
+# ================= КОМАНДА ДЛЯ АДМИНА: /ВОПРОСЫ =================
+@dp.message(Command("вопросы"))
+async def cmd_questions(message: Message):
+    if message.from_user.id not in ADMINS:
+        await message.answer("❌ Только для администраторов.")
+        return
+
+    if not QUESTIONS:
+        await message.answer("📭 Вопросов пока нет.")
+        return
+
+    text = "📋 <b>Последние вопросы:</b>\n\n"
+    for q in QUESTIONS[-20:]:
+        username = f"@{q['username']}" if q.get("username") else "без @"
+        text += (
+            f"👤 {q['name']} ({username})\n"
+            f"🆔 <code>{q['id']}</code>\n"
+            f"💬 {q['text']}\n\n"
+        )
+
+    await message.answer(text, parse_mode="HTML")
+
 # ================= КНОПКА ОТВЕТИТЬ (АДМИН) =================
 @dp.callback_query(F.data.startswith("reply_"))
 async def cb_reply(callback: CallbackQuery):
@@ -302,7 +323,10 @@ async def handle_text(message: Message):
                 f"💬 <b>Ответ администрации:</b>\n\n{message.text}",
                 parse_mode="HTML"
             )
-            await message.answer(f"✅ Ответ отправлен пользователю <code>{target_id}</code>.", parse_mode="HTML")
+            await message.answer(
+                f"✅ Ответ отправлен пользователю <code>{target_id}</code>.",
+                parse_mode="HTML"
+            )
         except Exception as e:
             await message.answer(f"❌ Не удалось отправить: {e}")
         return
@@ -351,6 +375,14 @@ async def handle_text(message: Message):
 
     # Всё остальное — только в личке пересылаем админам
     if message.chat.type == "private":
+        # сохраняем в список вопросов
+        QUESTIONS.append({
+            "id": user_id,
+            "name": message.from_user.first_name,
+            "username": message.from_user.username,
+            "text": message.text,
+        })
+
         question = (
             f"❓ <b>Вопрос от пользователя</b>\n"
             f"👤 {message.from_user.first_name} (@{message.from_user.username})\n\n"
