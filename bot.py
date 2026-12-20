@@ -95,7 +95,6 @@ SPAM_WINDOW = 3
 SPAM_WARNS_TO_MUTE = 3
 SPAM_MUTE_SECONDS = 3600
 
-# XP система
 XP_PER_MESSAGE = 5
 XP_LEVEL_BASE = 100
 XP_LEVEL_MULTIPLIER = 1.5
@@ -224,7 +223,6 @@ def save_achievements(): save_json(ACHIEVEMENTS_FILE, ACHIEVEMENTS)
 def save_badges(): save_json(BADGES_FILE, BADGES)
 
 
-# ================= ПРАВА =================
 def get_mod_info(username: str):
     for u, info in DATA["mods"].items():
         if u.lower() == username.lower(): return info
@@ -275,7 +273,6 @@ def is_caps(text: str) -> bool:
     return caps / len(letters) > 0.7
 
 
-# ================= FORCE SUB =================
 async def check_subscriptions(user_id: int) -> list:
     if user_id == MAIN_ADMIN:
         return []
@@ -341,7 +338,6 @@ async def on_join_request(event):
             pass
 
 
-# ================= XP =================
 def get_xp(user_id: int) -> int:
     return XP.get(str(user_id), 0)
 
@@ -384,7 +380,6 @@ def format_xp_bar(pct: int) -> str:
     return "█" * filled + "░" * (10 - filled)
 
 
-# ================= ДОСТИЖЕНИЯ =================
 ACHIEVEMENT_LIST = {
     "first_msg": {"name": "Первый шаг", "desc": "Первое сообщение", "emoji": "🟢"},
     "100_msg": {"name": "Болтун", "desc": "100 сообщений", "emoji": "🥇"},
@@ -438,7 +433,7 @@ def check_achievements(user_id: int) -> list:
 def format_achievements(user_id: int) -> str:
     uid = str(user_id)
     earned = ACHIEVEMENTS.get(uid, [])
-    text = f"🏆 <b>Достижения</b>\n\n"
+    text = "🏆 <b>Достижения</b>\n\n"
     for code, info in ACHIEVEMENT_LIST.items():
         if code in earned:
             text += f"{info['emoji']} <b>{info['name']}</b> — {info['desc']}\n"
@@ -448,7 +443,6 @@ def format_achievements(user_id: int) -> str:
     return text
 
 
-# ================= БЕЙДЖИ =================
 def add_badge(user_id: int, badge: str, mod_id: int, mod_name: str):
     uid = str(user_id)
     BADGES.setdefault(uid, [])
@@ -485,7 +479,6 @@ def format_badges(user_id: int) -> str:
     return text
 
 
-# ================= ПРОФИЛЬ =================
 def get_profile(user_id: int):
     uid = str(user_id)
     if uid not in PROFILES:
@@ -521,8 +514,7 @@ def record_message(user):
     save_stats()
     update_profile_activity(user.id, user.username or "", user.first_name or "")
     add_xp(user.id, XP_PER_MESSAGE)
-    new_ach = check_achievements(user.id)
-    return new_ach
+    return check_achievements(user.id)
 
 
 def top_by_period(period: str, limit: int = 10, vip_only: bool = False):
@@ -546,42 +538,31 @@ def top_by_period(period: str, limit: int = 10, vip_only: bool = False):
     return result[:limit]
 
 
-# ================= ГРАФИК-КАРТИНКА =================
 def generate_activity_graph(user_id: int, days: int = 60) -> io.BytesIO:
     stat = STATS.get(str(user_id), {})
     msgs = stat.get("messages", [])
     now = time.time()
-
     by_day = {}
     for t in msgs:
         day_key = time.strftime("%Y-%m-%d", time.localtime(t))
         by_day[day_key] = by_day.get(day_key, 0) + 1
-
     dates = []
     values = []
     for i in range(days - 1, -1, -1):
         d = time.strftime("%Y-%m-%d", time.localtime(now - i * 86400))
         dates.append(datetime.strptime(d, "%Y-%m-%d"))
         values.append(by_day.get(d, 0))
-
     fig, ax = plt.subplots(figsize=(8, 3.5), dpi=120)
     fig.patch.set_facecolor("white")
     ax.set_facecolor("white")
-
     colors = []
     max_val = max(values) if values else 1
     for v in values:
-        if v == 0:
-            colors.append("#dcdcdc")
-        elif v >= max_val * 0.7:
-            colors.append("#f44336")
-        elif v >= max_val * 0.4:
-            colors.append("#ffc107")
-        else:
-            colors.append("#c5e05a")
-
+        if v == 0: colors.append("#dcdcdc")
+        elif v >= max_val * 0.7: colors.append("#f44336")
+        elif v >= max_val * 0.4: colors.append("#ffc107")
+        else: colors.append("#c5e05a")
     ax.bar(range(len(values)), values, color=colors, width=0.8)
-
     ax.set_title("Статистика активности", fontsize=11, color="#555555", pad=10)
     ax.spines['top'].set_visible(False)
     ax.spines['left'].set_visible(False)
@@ -592,13 +573,11 @@ def generate_activity_graph(user_id: int, days: int = 60) -> io.BytesIO:
     ax.set_ylabel("Сообщения", fontsize=7, color="#888888")
     ax.grid(axis="y", color="#eeeeee", linestyle="-", linewidth=0.5)
     ax.set_axisbelow(True)
-
     step = max(1, len(dates) // 8)
     xticks = list(range(0, len(dates), step))
     xlabels = [dates[i].strftime("%d.%m") for i in xticks]
     ax.set_xticks(xticks)
     ax.set_xticklabels(xlabels, fontsize=7, color="#888888")
-
     plt.tight_layout()
     buf = io.BytesIO()
     plt.savefig(buf, format="png", bbox_inches="tight", facecolor="white")
@@ -607,7 +586,6 @@ def generate_activity_graph(user_id: int, days: int = 60) -> io.BytesIO:
     return buf
 
 
-# ================= VIP =================
 def get_vip(user_id: int):
     vip = VIP.get(str(user_id))
     if not vip: return None
@@ -738,7 +716,6 @@ def get_rewards(user_id: int):
     return rewards
 
 
-# ================= КРУЖКИ / ЗАКЛАДКИ =================
 def create_circle(name: str, owner_id: int, desc: str = ""):
     key = name.strip().lower()[:20]
     if key in CIRCLES: return False
@@ -772,7 +749,6 @@ def add_bookmark(user_id: int, text: str):
     save_bookmarks()
 
 
-# ================= ВАРНЫ =================
 def add_warn(user_id: int, reason: str, mod_id: int, mod_name: str):
     uid = str(user_id)
     WARNS.setdefault(uid, [])
@@ -803,7 +779,6 @@ def get_user_warns(user_id: int):
     return WARNS.get(str(user_id), [])
 
 
-# ================= МУТ =================
 async def mute_user(chat_id: int, user_id: int, seconds: int):
     try:
         await bot.restrict_chat_member(
@@ -836,7 +811,6 @@ async def mute_user_24h(chat_id: int, user_id: int):
     return await mute_user(chat_id, user_id, MUTE_SECONDS)
 
 
-# ================= АВТОЗАДАЧИ =================
 async def auto_remove_warns_task():
     while True:
         try:
@@ -925,7 +899,6 @@ async def handle_spam(message: Message) -> bool:
     return False
 
 
-# ================= МЕНЮ =================
 def main_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📦 APK OBB", url=CHANNEL), InlineKeyboardButton(text="💬 Чатик", url=CHAT)],
@@ -1041,7 +1014,6 @@ FAQ = {
 }
 
 
-# ================= СТАРТ / ХЕЛП =================
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
     if message.chat.type == "channel":
@@ -1054,7 +1026,6 @@ async def cmd_start(message: Message):
             parse_mode="HTML"
         )
         return
-
     vip = get_vip(message.from_user.id)
     vip_line = ""
     if vip:
@@ -1150,7 +1121,7 @@ async def cmd_commands(message: Message):
     if lvl >= 3:
         text += f"\n⚡ <b>Уровень 3+:</b>\n• /бан @user\n• /разбан @user\n• /кик @user\n"
     if lvl >= 4:
-        text += f"\n🔥 <b>Уровень 4+:</b>\n• /addmod @user [1-5] [Имя]\n• /delmod @user\n• /хелпер /модератор /старший\n• /clearwarns @user\n• /vip @user [дней] [уровень]\n• /unvip @user\n• /badge @user текст — выдать бейдж\n• /unbadge @user текст — снять бейдж\n"
+        text += f"\n🔥 <b>Уровень 4+:</b>\n• /addmod @user [1-5] [Имя]\n• /delmod @user\n• /хелпер /модератор /старший\n• /clearwarns @user\n• /vip @user [дней] [уровень]\n• /unvip @user\n• /badge @user текст\n• /unbadge @user текст\n"
     if lvl >= 5:
         text += f"\n💎 <b>Уровень 5+:</b>\n• /заместитель @user\n• /setrules &lt;текст&gt;\n• /setwelcome &lt;текст&gt;\n"
     if lvl >= 6:
@@ -1159,7 +1130,6 @@ async def cmd_commands(message: Message):
     await message.answer(text, parse_mode="HTML")
 
 
-# ================= XP =================
 @dp.message(Command("xp", "уровень", "lvl"))
 async def cmd_xp(message: Message):
     if message.chat.type == "channel":
@@ -1180,7 +1150,6 @@ async def cmd_xp(message: Message):
     )
 
 
-# ================= ДОСТИЖЕНИЯ =================
 @dp.message(Command("achievements", "ачивки", "достижения"))
 async def cmd_achievements(message: Message):
     if message.chat.type == "channel":
@@ -1190,7 +1159,6 @@ async def cmd_achievements(message: Message):
     await message.answer(format_achievements(target.id), parse_mode="HTML")
 
 
-# ================= БЕЙДЖИ =================
 @dp.message(Command("badges", "бейджи"))
 async def cmd_badges(message: Message):
     if message.chat.type == "channel":
@@ -1235,7 +1203,6 @@ async def cmd_unbadge(message: Message):
         await message.answer("❌ Такого бейджа нет.")
 
 
-# ================= ПУБЛИЧНЫЙ ПРОФИЛЬ =================
 @dp.message(Command("u", "user", "юзер"))
 async def cmd_public_profile(message: Message):
     if message.chat.type == "channel":
@@ -1266,7 +1233,6 @@ async def cmd_public_profile(message: Message):
         else:
             await message.answer("⚠️ Укажи @username или ID.")
             return
-
     prof = get_profile(target_id)
     stat = STATS.get(str(target_id), {})
     total = len(stat.get("messages", []))
@@ -1282,7 +1248,6 @@ async def cmd_public_profile(message: Message):
     if badges:
         badges_line = "\n🏅 <b>Бейджи:</b> " + ", ".join(html.quote(b["badge"]) for b in badges)
     ach_count = len(ACHIEVEMENTS.get(str(target_id), []))
-
     text = (
         f"👤 <b>Публичный профиль</b>\n\n"
         f"<b>{html.quote(target_name or str(target_id))}</b>\n"
@@ -1296,7 +1261,6 @@ async def cmd_public_profile(message: Message):
     await message.answer(text, parse_mode="HTML")
 
 
-# ================= СРАВНЕНИЕ =================
 @dp.message(Command("compare", "сравнить", "vs"))
 async def cmd_compare(message: Message):
     if message.chat.type == "channel":
@@ -1309,10 +1273,8 @@ async def cmd_compare(message: Message):
             parse_mode="HTML"
         )
         return
-
     user1_id = user2_id = None
     user1_name = user2_name = None
-
     if message.reply_to_message:
         target = message.reply_to_message.from_user
         user2_id = target.id
@@ -1333,11 +1295,9 @@ async def cmd_compare(message: Message):
         u2 = find_id_by_username(arg2)
         if u1: user1_id, user1_name = u1, f"@{arg1}"
         if u2: user2_id, user2_name = u2, f"@{arg2}"
-
     if not user1_id or not user2_id:
         await message.answer("⚠️ Не могу найти обоих пользователей. Пусть напишут в чат.")
         return
-
     def get_stats(uid):
         stat = STATS.get(str(uid), {})
         total = len(stat.get("messages", []))
@@ -1347,19 +1307,13 @@ async def cmd_compare(message: Message):
         warns = len(WARNS.get(str(uid), []))
         ach = len(ACHIEVEMENTS.get(str(uid), []))
         return {"msgs": total, "lvl": lvl, "rep": rep, "xp": xp, "warns": warns, "ach": ach, "vip": is_vip(uid)}
-
     s1 = get_stats(user1_id)
     s2 = get_stats(user2_id)
-
     def cmp_line(label, v1, v2, higher_better=True):
-        if v1 > v2:
-            winner = "🟢 " + html.quote(user1_name or "U1")
-        elif v2 > v1:
-            winner = "🟢 " + html.quote(user2_name or "U2")
-        else:
-            winner = "🤝 Ничья"
+        if v1 > v2: winner = "🟢 " + html.quote(user1_name or "U1")
+        elif v2 > v1: winner = "🟢 " + html.quote(user2_name or "U2")
+        else: winner = "🤝 Ничья"
         return f"{label}: <b>{v1}</b> vs <b>{v2}</b> → {winner}\n"
-
     text = f"⚔️ <b>Сравнение профилей</b>\n\n"
     text += f"👤 <b>1:</b> {html.quote(user1_name or str(user1_id))}\n"
     text += f"👤 <b>2:</b> {html.quote(user2_name or str(user2_id))}\n\n"
@@ -1369,11 +1323,9 @@ async def cmd_compare(message: Message):
     text += cmp_line("💎 VIP", "Да" if s1["vip"] else "Нет", "Да" if s2["vip"] else "Нет")
     text += cmp_line("🏆 Достижений", s1["ach"], s2["ach"])
     text += cmp_line("📝 Варнов", s1["warns"], s2["warns"], higher_better=False)
-
     await message.answer(text, parse_mode="HTML")
 
 
-# ================= ПРОФИЛЬ (КАРТОЧКА С ГРАФИКОМ) =================
 @dp.message(Command("profile", "ктоя", "профиль"))
 async def cmd_profile(message: Message):
     if message.chat.type == "channel":
@@ -1387,13 +1339,11 @@ async def cmd_profile(message: Message):
     msgs_today = sum(1 for t in msgs if now - t <= 86400)
     msgs_week = sum(1 for t in msgs if now - t <= 7 * 86400)
     msgs_month = sum(1 for t in msgs if now - t <= 30 * 86400)
-
     first_seen = prof.get("first_seen", now)
     first_str = time.strftime("%d.%m.%Y", time.localtime(first_seen))
     days_in_chat = max(1, int((now - first_seen) / 86400))
     years_in = days_in_chat // 365
     months_in = (days_in_chat % 365) // 30
-
     lvl_xp, cur, need, pct = get_level_progress(target.id)
     rep = prof.get("reputation", 0)
     vip = get_vip(target.id)
@@ -1403,19 +1353,16 @@ async def cmd_profile(message: Message):
         mi = get_mod_info(target.username)
         if mi: lvl_mod = int(mi.get("level", 0))
     rank = RANKS.get(lvl_mod, "👤 Пользователь")
-
     try:
         graph_buf = generate_activity_graph(target.id, days=60)
         graph_file = BufferedInputFile(graph_buf.read(), filename=f"graph_{target.id}.png")
     except Exception as e:
         print(f"GRAPH ERROR: {e}")
         graph_file = None
-
     vip_line = ""
     if vip:
         info = get_vip_level_info(vip)
         vip_line = f"\n{info['emoji']} VIP: <b>{info['name']}</b>"
-
     caption = (
         f"<b>Это {html.quote(target.first_name)}</b>\n"
         f"🕐 В чате с: {first_str}\n"
@@ -1425,14 +1372,12 @@ async def cmd_profile(message: Message):
         f"🏠 В чате: {years_in} г. {months_in} мес. ({days_in_chat} дн.)\n\n"
         f"<i>• описание раздела «анкета» •</i>"
     )
-
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📖 Описание", callback_data=f"prof_desc_{target.id}"),
          InlineKeyboardButton(text="🏆 Награды", callback_data=f"prof_rewards_{target.id}")],
         [InlineKeyboardButton(text="🏆 Достижения", callback_data=f"prof_ach_{target.id}"),
          InlineKeyboardButton(text="🏅 Бейджи", callback_data=f"prof_badges_{target.id}")],
     ])
-
     if graph_file:
         await message.answer_photo(graph_file, caption=caption, parse_mode="HTML", reply_markup=kb)
     else:
@@ -1629,7 +1574,6 @@ async def cmd_privileges(message: Message):
     await message.answer(text, parse_mode="HTML")
 
 
-# ================= VIP =================
 @dp.message(Command("vip"))
 async def cmd_vip(message: Message):
     if message.chat.type == "channel":
@@ -1745,6 +1689,25 @@ async def cmd_viplist(message: Message):
         await message.answer("💎 <b>Активных VIP нет.</b>", parse_mode="HTML")
         return
     text += f"\n👥 Всего VIP: <b>{active}</b>"
+    await message.answer(text, parse_mode="HTML")
+
+
+@dp.message(Command("viptop", "виптоп"))
+async def cmd_viptop(message: Message):
+    if message.chat.type == "channel":
+        return
+    top = top_by_period("all", limit=10, vip_only=True)
+    if not top:
+        await message.answer("💎 <b>VIP-пользователей пока нет.</b>", parse_mode="HTML")
+        return
+    text = "🏆 <b>VIP-ТОП по сообщениям</b>\n\n"
+    medals = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"]
+    for i, (count, name, username, uid) in enumerate(top, 1):
+        medal = medals[i-1] if i <= len(medals) else f"{i}."
+        vip = get_vip(int(uid))
+        info = get_vip_level_info(vip) if vip else None
+        emoji = info['emoji'] if info else "💎"
+        text += f"{medal} {emoji} {html.quote(name)} — <b>{count}</b> сообщ.\n"
     await message.answer(text, parse_mode="HTML")
 
 
@@ -1865,7 +1828,6 @@ async def cmd_viroll(message: Message):
     )
 
 
-# ================= ВОПРОСЫ / ПРЕДЛОЖЕНИЯ =================
 @dp.message(Command("вопросы", "вопрос"))
 async def cmd_questions(message: Message):
     if message.chat.type == "channel":
@@ -1943,7 +1905,6 @@ async def cmd_moderators(message: Message):
     await message.answer(text, parse_mode="HTML")
 
 
-# ================= АДМИНЫ =================
 async def assign_rank(message: Message, level: int):
     parts = message.text.split(maxsplit=2)
     if len(parts) < 2:
@@ -2091,7 +2052,6 @@ async def cmd_setwelcome(message: Message):
     await message.answer("✅ Приветствие обновлено.")
 
 
-# ================= ВАРНЫ / МУТ / БАН =================
 async def _resolve_target(message: Message, allow_self: bool = False):
     if message.reply_to_message:
         target = message.reply_to_message.from_user
@@ -2248,7 +2208,148 @@ async def cmd_kick(message: Message):
         await message.answer(f"❌ Ошибка: {e}")
 
 
-# ================= CALLBACKS =================
+@dp.message(Command("автомуть", "automute"))
+async def cmd_automute(message: Message):
+    if message.chat.type == "channel":
+        return
+    global AUTO_MUTE_18
+    if not is_mod(message.from_user):
+        await message.answer("❌ Только для модераторов.")
+        return
+    parts = message.text.split()
+    if len(parts) < 2:
+        await message.answer(f"🔧 <b>Автомуть 18+:</b> {'🟢 ВКЛ' if AUTO_MUTE_18 else '🔴 ВЫКЛ'}\nИспользование: /автомуть вкл / выкл", parse_mode="HTML")
+        return
+    arg = parts[1].lower()
+    if arg in ("вкл", "on", "1", "true"):
+        AUTO_MUTE_18 = True
+        await message.answer("✅ Автомуть 18+ включён.")
+    elif arg in ("выкл", "off", "0", "false"):
+        AUTO_MUTE_18 = False
+        await message.answer("🛑 Автомуть 18+ выключен.")
+    else:
+        await message.answer("Использование: /автомуть вкл / выкл")
+
+
+@dp.message(Command("антиспам", "antispam"))
+async def cmd_antispam(message: Message):
+    if message.chat.type == "channel":
+        return
+    global ANTISPAM_ENABLED
+    if not is_mod(message.from_user):
+        await message.answer("❌ Только для модераторов.")
+        return
+    parts = message.text.split()
+    if len(parts) < 2:
+        await message.answer(f"🛡 <b>Антиспам:</b> {'🟢 ВКЛ' if ANTISPAM_ENABLED else '🔴 ВЫКЛ'}\nИспользование: /антиспам вкл / выкл", parse_mode="HTML")
+        return
+    arg = parts[1].lower()
+    if arg in ("вкл", "on", "1", "true"):
+        ANTISPAM_ENABLED = True
+        DATA["antispam"] = True
+        save_data()
+        await message.answer("✅ Антиспам включён.")
+    elif arg in ("выкл", "off", "0", "false"):
+        ANTISPAM_ENABLED = False
+        DATA["antispam"] = False
+        save_data()
+        await message.answer("🛑 Антиспам выключен.")
+    else:
+        await message.answer("Использование: /антиспам вкл / выкл")
+
+
+@dp.message(Command("топ", "top"))
+async def cmd_top(message: Message):
+    if message.chat.type == "channel":
+        return
+    parts = message.text.split()
+    period = parts[1].lower() if len(parts) > 1 else "all"
+    if period in ("день", "day"): label, key = "за день", "day"
+    elif period in ("неделя", "week"): label, key = "за неделю", "week"
+    elif period in ("месяц", "month"): label, key = "за месяц", "month"
+    else: label, key = "за всё время", "all"
+    top = top_by_period(key)
+    if not top:
+        await message.answer(f"📊 Пока нет данных для топа {label}.")
+        return
+    text = f"🏆 <b>Топ по сообщениям {label}:</b>\n\n"
+    medals = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"]
+    for i, (count, name, username, uid) in enumerate(top, 1):
+        medal = medals[i-1] if i <= len(medals) else f"{i}."
+        vip_mark = " 💎" if is_vip(int(uid)) else ""
+        text += f"{medal} {html.quote(name)}{vip_mark} — <b>{count}</b> сообщ.\n"
+    await message.answer(text, parse_mode="HTML")
+
+
+@dp.message(Command("versions", "версии"))
+async def cmd_versions(message: Message):
+    if message.chat.type == "channel":
+        return
+    await message.answer("📱 <b>Выбери версию PUBG (APK и OBB):</b>", reply_markup=versions_menu(), parse_mode="HTML")
+
+
+@dp.message(Command("video", "видео"))
+async def cmd_video(message: Message):
+    if message.chat.type == "channel":
+        return
+    await message.answer("🎬 <b>Видео-инструкции:</b>\nВыбери, что посмотреть 👇", reply_markup=video_menu(), parse_mode="HTML")
+
+
+@dp.message(Command("contacts", "контакты"))
+async def cmd_contacts(message: Message):
+    if message.chat.type == "channel":
+        return
+    await message.answer(
+        f"📞 <b>Контакты</b>\n\n"
+        f"👑 Владелец: @yami_owner\n"
+        f"🛡️ Менеджер: @TTBUBLIKI\n"
+        f"💬 Чат: {CHAT}\n"
+        f"📢 Канал: {CHANNEL}",
+        reply_markup=main_menu(),
+        parse_mode="HTML"
+    )
+
+
+@dp.message(Command("faq", "частые"))
+async def cmd_faq(message: Message):
+    if message.chat.type == "channel":
+        return
+    await message.answer(
+        f"❓ <b>Частые вопросы</b>\n\n"
+        f"• как установить\n• где скачать\n• не работает\n"
+        f"• приватный софт\n• туториалы\n• реклама\n• бан",
+        parse_mode="HTML"
+    )
+
+
+@dp.message(Command("rules", "правила"))
+async def cmd_rules(message: Message):
+    if message.chat.type == "channel":
+        return
+    await message.answer(DATA["rules"], parse_mode="HTML")
+
+
+@dp.message(Command("info", "инфо"))
+async def cmd_info(message: Message):
+    if message.chat.type == "channel":
+        return
+    await message.answer(
+        f"🤖 <b>О боте</b>\n\n"
+        f"Я — <b>Yami Support</b>, официальный помощник канала <b>PUBG APK OBB</b>.\n"
+        f"Помогаю найти APK и OBB для разных регионов PUBG.\n\n"
+        f"📢 Канал: {CHANNEL}",
+        reply_markup=main_menu(),
+        parse_mode="HTML"
+    )
+
+
+@dp.message(Command("ping", "пинг"))
+async def cmd_ping(message: Message):
+    if message.chat.type == "channel":
+        return
+    await message.answer("🏓 <b>Pong!</b> Бот работает.", parse_mode="HTML")
+
+
 @dp.callback_query(F.data.startswith("reply_"))
 async def cb_reply(callback: CallbackQuery):
     if not is_mod(callback.from_user): await callback.answer("Только для администраторов.", show_alert=True); return
@@ -2308,14 +2409,9 @@ async def cb_vip_info(callback: CallbackQuery):
         f"💎 <b>О VIP-статусе</b>\n\n"
         f"VIP выдаётся администрацией за активность и поддержку чата.\n\n"
         f"📌 <b>Что даёт VIP:</b>\n"
-        f"• Карточка /myvip\n"
-        f"• VIP-бейдж 💎 в чате\n"
-        f"• Освобождение от фильтров\n"
-        f"• VIP-топ /viptop\n"
-        f"• Титул /title\n"
-        f"• РП-команды /mrp\n"
-        f"• Значок в нике /vipnick\n"
-        f"• Приоритет в вопросах\n\n"
+        f"• Карточка /myvip\n• VIP-бейдж 💎 в чате\n• Освобождение от фильтров\n"
+        f"• VIP-топ /viptop\n• Титул /title\n• РП-команды /mrp\n"
+        f"• Значок в нике /vipnick\n• Приоритет в вопросах\n\n"
         f"🎁 <b>Авто-VIP:</b> за {AUTO_VIP_MESSAGES} сообщений\n"
         f"→ VIP {VIP_LEVELS[AUTO_VIP_LEVEL]['name']} на {AUTO_VIP_DAYS} дн.\n\n"
         f"👮 Выдают: уровень 4+",
@@ -2379,7 +2475,6 @@ async def on_new_member(event: ChatMemberUpdated):
             pass
 
 
-# ================= ОСНОВНОЙ ОБРАБОТЧИК =================
 @dp.message(F.text)
 async def handle_text(message: Message):
     if message.from_user and message.from_user.is_bot:
@@ -2546,7 +2641,6 @@ async def handle_text(message: Message):
             await message.answer("🤔 Не понял вопрос. Попробуй:\n• <code>!гл</code>, <code>!вн</code>, <code>!кр</code>\n• /versions\n• /help", parse_mode="HTML")
 
 
-# ================= ЗАПУСК =================
 async def main():
     await bot.delete_webhook(drop_pending_updates=True)
     me = await bot.get_me()
