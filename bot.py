@@ -139,6 +139,13 @@ def can_mute(user) -> bool:
 def can_ban(user) -> bool:
     return get_level(user) >= 3
 
+def find_id_by_username(username: str):
+    uname = username.lower().lstrip("@")
+    for q in QUESTIONS:
+        if (q.get("username") or "").lower() == uname:
+            return q["id"]
+    return None
+
 def main_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📦 APK OBB", url=CHANNEL),
@@ -606,11 +613,25 @@ async def cmd_ban(message: Message):
         target_name = target.username or target.first_name
     else:
         parts = message.text.split(maxsplit=1)
-        if len(parts) > 1 and parts[1].strip().isdigit():
-            target_id = int(parts[1].strip())
-            target_name = f"ID {target_id}"
+        if len(parts) > 1:
+            arg = parts[1].strip()
+            if arg.isdigit():
+                target_id = int(arg)
+                target_name = f"ID {target_id}"
+            elif arg.startswith("@"):
+                username = arg[1:].lower()
+                found = find_id_by_username(username)
+                if found:
+                    target_id = found
+                    target_name = f"@{username}"
+                else:
+                    await message.answer("⚠️ Не удалось найти пользователя по @тегу. Он ещё не писал боту.")
+                    return
+            else:
+                await message.answer("⚠️ Укажи @username или ID. Пример: /бан @hpaxe или /бан 123456789")
+                return
         else:
-            await message.answer("⚠️ Ответь на сообщение пользователя или напиши /бан <ID>.")
+            await message.answer("⚠️ Ответь на сообщение, или укажи @username, или ID.")
             return
 
     try:
@@ -634,11 +655,25 @@ async def cmd_unban(message: Message):
         target_name = target.username or target.first_name
     else:
         parts = message.text.split(maxsplit=1)
-        if len(parts) > 1 and parts[1].strip().isdigit():
-            target_id = int(parts[1].strip())
-            target_name = f"ID {target_id}"
+        if len(parts) > 1:
+            arg = parts[1].strip()
+            if arg.isdigit():
+                target_id = int(arg)
+                target_name = f"ID {target_id}"
+            elif arg.startswith("@"):
+                username = arg[1:].lower()
+                found = find_id_by_username(username)
+                if found:
+                    target_id = found
+                    target_name = f"@{username}"
+                else:
+                    await message.answer("⚠️ Не удалось найти пользователя по @тегу.")
+                    return
+            else:
+                await message.answer("⚠️ Укажи @username или ID.")
+                return
         else:
-            await message.answer("⚠️ Ответь на сообщение пользователя или напиши /разбан <ID>.")
+            await message.answer("⚠️ Ответь на сообщение, или укажи @username, или ID.")
             return
 
     try:
@@ -683,7 +718,6 @@ async def handle_text(message: Message):
     if message.from_user and message.from_user.is_bot:
         return
 
-    # /start и /help обрабатываются отдельными командами
     if message.text.lower().startswith(("/start", "/help", "/помощь")):
         return
 
