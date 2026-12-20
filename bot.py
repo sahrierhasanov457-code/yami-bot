@@ -26,6 +26,16 @@ MANAGER = "https://t.me/TTBUBLIKI"
 DATA_FILE = "data.json"
 STATS_FILE = "stats.json"
 
+# ================= РАНГИ =================
+RANKS = {
+    6: "👑 Владыка YAMI",
+    5: "💎 Заместитель",
+    4: "🔥 Старший модератор",
+    3: "⚡ Модератор",
+    2: "🌟 Помощник",
+    1: "🍀 Наблюдатель",
+}
+
 # ================= 18+ =================
 AUTO_MUTE_18 = True
 MUTE_SECONDS = 86400
@@ -76,7 +86,7 @@ pending_reply = {}
 pending_suggestion = set()
 QUESTIONS = []
 SUGGESTIONS = []
-USER_CACHE = {}  # username -> id
+USER_CACHE = {}
 
 DEFAULT_DATA = {
     "mods": {},
@@ -614,8 +624,9 @@ async def cmd_addmod(message: Message):
     DATA["mods"][username] = {"level": level, "name": name}
     save_data(DATA)
 
+    rank = RANKS.get(level, "—")
     display = f"{html.quote(name)} (@{html.quote(username)})" if name else f"@{html.quote(username)}"
-    await message.answer(f"✅ {display} назначен админом уровня {level}.", parse_mode="HTML")
+    await message.answer(f"✅ {display} — {rank} (уровень {level}).", parse_mode="HTML")
 
 @dp.message(Command("delmod", "удалить"))
 async def cmd_delmod(message: Message):
@@ -662,10 +673,11 @@ async def cmd_mods(message: Message):
     for u, info in DATA["mods"].items():
         name = info.get("name", "")
         lvl = info.get("level", 0)
+        rank = RANKS.get(lvl, "—")
         if name:
-            text += f"• <b>{html.quote(name)}</b> (@{html.quote(u)}) — уровень {lvl}\n"
+            text += f"• <b>{html.quote(name)}</b> (@{html.quote(u)}) — {rank}\n"
         else:
-            text += f"• @{html.quote(u)} — уровень {lvl}\n"
+            text += f"• @{html.quote(u)} — {rank}\n"
     await message.answer(text, parse_mode="HTML")
 
 @dp.message(Command("setrules", "задатьправила"))
@@ -982,11 +994,9 @@ async def handle_text(message: Message):
 
     user_id = message.from_user.id
 
-    # Кэш пользователей
     if message.chat.type != "private" and message.from_user.username:
         USER_CACHE[message.from_user.username.lower()] = message.from_user.id
 
-    # Проверка 18+
     if message.chat.type != "private" and AUTO_MUTE_18 and not is_mod(message.from_user):
         caption = (message.caption or "").lower()
         if message.animation or message.video or message.photo or message.sticker:
