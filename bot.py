@@ -594,11 +594,15 @@ async def cmd_suggestions(message: Message):
 async def assign_rank(message: Message, level: int):
     parts = message.text.split(maxsplit=2)
     if len(parts) < 2:
-        await message.answer("Использование: /команда @username [Имя]")
+        await message.answer("⚠️ Укажи @username. Пример: /команда @hpaxe")
         return
 
     username = parts[1].strip().lstrip("@").lower()
     name = parts[2].strip() if len(parts) > 2 else ""
+
+    if not username or username in ("модератор", "хелпер", "старший", "заместитель", "moder", "helper", "star", "zam"):
+        await message.answer("⚠️ Укажи корректный @username. Пример: /модератор @hpaxe")
+        return
 
     if level > 5:
         await message.answer("❌ Максимальный уровень — 5.")
@@ -632,6 +636,10 @@ async def cmd_addmod(message: Message):
     username = parts[1].strip().lstrip("@").lower()
     level = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 1
     name = parts[3].strip() if len(parts) > 3 else ""
+
+    if not username or username in ("addmod", "добавить", "модератор", "хелпер", "старший", "заместитель"):
+        await message.answer("⚠️ Укажи корректный @username. Пример: /addmod @hpaxe 3")
+        return
 
     if level > 5:
         await message.answer("❌ Максимальный уровень для назначения — 5.")
