@@ -387,17 +387,6 @@ async def cmd_questions(message: Message):
     await message.answer(text, parse_mode="HTML")
 
 # ================= ПРЕДЛОЖЕНИЯ =================
-@dp.message(Command("предложение", "идея"))
-async def cmd_suggestion(message: Message):
-    parts = message.text.split(maxsplit=1)
-    if len(parts) < 2:
-        pending_suggestion.add(message.from_user.id)
-        await message.answer("💡 Напиши своё предложение следующим сообщением:")
-        return
-
-    text = parts[1].strip()
-    await handle_suggestion(message, text)
-
 async def handle_suggestion(message: Message, text: str):
     SUGGESTIONS.append({
         "id": message.from_user.id,
@@ -419,6 +408,17 @@ async def handle_suggestion(message: Message, text: str):
         pass
 
     await message.answer("✅ Спасибо! Предложение отправлено администрации.")
+
+@dp.message(Command("предложение", "идея"))
+async def cmd_suggestion(message: Message):
+    parts = message.text.split(maxsplit=1)
+    if len(parts) < 2:
+        pending_suggestion.add(message.from_user.id)
+        await message.answer("💡 Напиши своё предложение следующим сообщением:")
+        return
+
+    text = parts[1].strip()
+    await handle_suggestion(message, text)
 
 @dp.message(Command("предложения", "идеи"))
 async def cmd_suggestions(message: Message):
@@ -592,8 +592,12 @@ async def cmd_unmute(message: Message):
         await bot.restrict_chat_member(
             message.chat.id,
             target.id,
-            permissions=ChatPermissions(can_send_messages=True, can_send_media_messages=True,
-                                        can_send_other_messages=True, can_add_web_page_previews=True)
+            permissions=ChatPermissions(
+                can_send_messages=True,
+                can_send_media_messages=True,
+                can_send_other_messages=True,
+                can_add_web_page_previews=True
+            )
         )
         await message.answer(f"🔊 @{target.username or target.first_name} размучен.")
     except Exception as e:
@@ -636,11 +640,9 @@ async def on_new_member(event: ChatMemberUpdated):
 # ================= ТЕКСТ =================
 @dp.message(F.text)
 async def handle_text(message: Message):
-    # 1. Игнор других ботов
     if message.from_user and message.from_user.is_bot:
         return
 
-    # 2. Игнор чужих команд
     if message.text.startswith("/"):
         allowed = [
             "/start", "/help", "/помощь", "/versions", "/версии",
@@ -659,13 +661,11 @@ async def handle_text(message: Message):
 
     user_id = message.from_user.id
 
-    # 2.5 Если пользователь сейчас пишет предложение
     if user_id in pending_suggestion:
         pending_suggestion.discard(user_id)
         await handle_suggestion(message, message.text)
         return
 
-    # 3. Ответ админа пользователю
     if user_id in pending_reply and is_mod(message.from_user):
         target_id = pending_reply.pop(user_id)
         try:
@@ -682,7 +682,6 @@ async def handle_text(message: Message):
             await message.answer(f"❌ Не удалось отправить: {e}")
         return
 
-    # 4. В группах — только на !, / или reply
     if message.chat.type != "private":
         if not (
             message.text.startswith("!")
@@ -698,12 +697,10 @@ async def handle_text(message: Message):
 
     text = message.text.lower()
 
-    # !видео
     if text.startswith("!видео") or text.startswith("!video"):
         await cmd_video(message)
         return
 
-    # Быстрые команды
     for alias, region in ALIASES.items():
         if text.startswith(alias):
             await message.answer(
@@ -713,18 +710,15 @@ async def handle_text(message: Message):
             )
             return
 
-    # Установка
     if "как установить" in text or "установка" in text or "установить софт" in text:
         await message.answer(FAQ["как установить"], parse_mode="HTML", disable_web_page_preview=True)
         return
 
-    # FAQ
     for key, answer in FAQ.items():
         if key in text:
             await message.answer(answer, parse_mode="HTML", disable_web_page_preview=True)
             return
 
-    # В личке — пересылка админам
     if message.chat.type == "private":
         QUESTIONS.append({
             "id": user_id,
@@ -744,4 +738,29 @@ async def handle_text(message: Message):
             await bot.send_message(
                 MAIN_ADMIN,
                 question,
-                reply_markup=reply_k
+                reply_markup=reply_kb(user_id),
+                parse_mode="HTML"
+            )
+            sent = True
+        except Exception:
+            pass
+
+        if sent:
+            await message.answer("📨 Вопрос отправлен администрации. Скоро ответят!")
+        else:
+            await message.answer(
+                "🤔 Не понял вопрос. Попробуй:\n"
+                "• <code>!гл</code>, <code>!вн</code>, <code>!кр</code>\n"
+                "• /versions\n"
+                "• /help",
+                parse_mode="HTML"
+            )
+
+# ================= ЗАПУСК =================
+async def main():
+    await bot.delete_webhook(drop_pending_updates=True)
+    print("Бот запущен...")
+    await dp.start_polling(bot)
+
+if __name__ == "__main__":
+    asyncio.run(main())
