@@ -41,6 +41,7 @@ MUTE_SECONDS = 86400
 BAD_WORDS = ["18+", "порно", "секс", "xxx", "nude", "эротика", "интим", "прон"]
 
 # ================= АНТИСПАМ =================
+ANTISPAM_ENABLED = True
 SPAM_LIMIT = 3
 SPAM_WINDOW = 3
 SPAM_WARNS_TO_MUTE = 3
@@ -111,6 +112,7 @@ DEFAULT_DATA = {
         "📌 Навигация — в закреплённом сообщении.\n"
         "❓ Вопросы — в личке боту @YamiHelperRuBot."
     ),
+    "antispam": True,
 }
 
 def load_data():
@@ -120,6 +122,8 @@ def load_data():
                 data = json.load(f)
                 if "mods" not in data:
                     data["mods"] = {}
+                if "antispam" not in data:
+                    data["antispam"] = True
                 for k, v in list(data["mods"].items()):
                     if isinstance(v, int):
                         data["mods"][k] = {"level": v, "name": ""}
@@ -135,6 +139,7 @@ def save_data(data):
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 DATA = load_data()
+ANTISPAM_ENABLED = bool(DATA.get("antispam", True))
 
 def load_stats():
     if os.path.exists(STATS_FILE):
@@ -150,8 +155,6 @@ def save_stats(data):
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 STATS = load_stats()
-
-# убираем старую искусственную запись, если осталась в stats.json
 STATS.pop("yami_owner_fake", None)
 
 def load_warns():
@@ -285,6 +288,8 @@ async def mute_user_24h(chat_id: int, user_id: int):
         return False
 
 async def handle_spam(message: Message) -> bool:
+    if not ANTISPAM_ENABLED:
+        return False
     user_id = message.from_user.id
     if is_mod(message.from_user):
         return False
@@ -336,8 +341,16 @@ def main_menu():
         [InlineKeyboardButton(text="📚 Туториалы", url=TUTORIALS),
          InlineKeyboardButton(text="🎮 Приватный софт", url=PRIVATE_SOFT)],
         [InlineKeyboardButton(text="💡 Предложение", callback_data="suggest"),
-         InlineKeyboardButton(text="👑 Владелец", url=OWNER)],
-        [InlineKeyboardButton(text="🛡️ Менеджер", url=MANAGER)],
+         InlineKeyboardButton(text="⚙️ Настройки", callback_data="settings")],
+        [InlineKeyboardButton(text="👑 Владелец", url=OWNER),
+         InlineKeyboardButton(text="🛡️ Менеджер", url=MANAGER)],
+    ])
+
+def settings_menu():
+    status = "🟢 ВКЛ" if ANTISPAM_ENABLED else "🔴 ВЫКЛ"
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=f"🛡 Антиспам: {status}", callback_data="toggle_antispam")],
+        [InlineKeyboardButton(text="⬅️ Назад", callback_data="back_menu")],
     ])
 
 def region_menu(region: str):
@@ -566,6 +579,36 @@ async def cmd_automute(message: Message):
     else:
         await message.answer("Использование: /автомуть вкл / выкл")
 
+@dp.message(Command("антиспам", "antispam"))
+async def cmd_antispam(message: Message):
+    global ANTISPAM_ENABLED
+    if not is_mod(message.from_user):
+        await message.answer("❌ Только для модераторов.")
+        return
+
+    parts = message.text.split()
+    if len(parts) < 2:
+        await message.answer(
+            f"🛡 Антиспам: {'ВКЛ' if ANTISPAM_ENABLED else 'ВЫКЛ'}\n"
+            f"Использование: /антиспам вкл / выкл",
+            parse_mode="HTML"
+        )
+        return
+
+    arg = parts[1].lower()
+    if arg in ("вкл", "on", "1", "true"):
+        ANTISPAM_ENABLED = True
+        DATA["antispam"] = True
+        save_data(DATA)
+        await message.answer("✅ Антиспам включён.")
+    elif arg in ("выкл", "off", "0", "false"):
+        ANTISPAM_ENABLED = False
+        DATA["antispam"] = False
+        save_data(DATA)
+        await message.answer("🛑 Антиспам выключен.")
+    else:
+        await message.answer("Использование: /антиспам вкл / выкл")
+
 @dp.message(Command("топ", "top"))
 async def cmd_top(message: Message):
     parts = message.text.split()
@@ -591,8 +634,7 @@ async def cmd_top(message: Message):
 
     text = f"🏆 <b>Топ по сообщениям {label}:</b>\n▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n"
     for i, (count, name, username) in enumerate(top, 1):
-        user_str = f"{html.quote(name)} (@{html.quote(username)})" if username else html.quote(name)
-        text += f"{i}. {user_str} — <b>{count}</b> сообщ.\n"
+        text += f"{i}. {html.quote(name)} — <b>{count}</b> сообщ.\n"
 
     await message.answer(text, parse_mode="HTML")
 
@@ -1133,6 +1175,33 @@ async def cb_suggest(callback: CallbackQuery):
     await callback.message.answer("💡 Напиши своё предложение следующим сообщением:")
     await callback.answer()
 
+@dp.callback_query(F.data == "settings")
+async def cb_settings(callback: CallbackQuery):
+    if not is_mod(callback.from_user):
+        await callback.answer("Только для модераторов.", show_alert=True)
+        return
+    await callback.message.edit_reply_markup(reply_markup=settings_menu())
+    await callback.answer()
+
+@dp.callback_query(F.data == "toggle_antispam")
+async def cb_toggle_antispam(callback: CallbackQuery):
+    global ANTISPAM_ENABLED
+    if not is_mod(callback.from_user):
+        await callback.answer("Только для модераторов.", show_alert=True)
+        return
+
+    ANTISPAM_ENABLED = not ANTISPAM_ENABLED
+    DATA["antispam"] = ANTISPAM_ENABLED
+    save_data(DATA)
+
+    await callback.message.edit_reply_markup(reply_markup=settings_menu())
+    await callback.answer(f"Антиспам: {'ВКЛ' if ANTISPAM_ENABLED else 'ВЫКЛ'}")
+
+@dp.callback_query(F.data == "back_menu")
+async def cb_back_menu(callback: CallbackQuery):
+    await callback.message.edit_reply_markup(reply_markup=main_menu())
+    await callback.answer()
+
 @dp.chat_member()
 async def on_new_member(event: ChatMemberUpdated):
     if event.new_chat_member.status == ChatMemberStatus.MEMBER:
@@ -1167,6 +1236,7 @@ async def handle_text(message: Message):
             "/кик", "/kick",
             "/предложение", "/идея", "/предложения", "/идеи",
             "/топ", "/top", "/автомуть", "/automute",
+            "/антиспам", "/antispam",
             "/dice", "/dart", "/ball", "/football", "/bowling", "/slot"
         ]
         if not any(message.text.lower().startswith(cmd) for cmd in allowed):
