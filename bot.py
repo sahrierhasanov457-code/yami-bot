@@ -76,6 +76,7 @@ pending_reply = {}
 pending_suggestion = set()
 QUESTIONS = []
 SUGGESTIONS = []
+USER_CACHE = {}  # username -> id
 
 DEFAULT_DATA = {
     "mods": {},
@@ -195,6 +196,8 @@ def can_ban(user) -> bool:
 
 def find_id_by_username(username: str):
     uname = username.lower().lstrip("@")
+    if uname in USER_CACHE:
+        return USER_CACHE[uname]
     for q in QUESTIONS:
         if (q.get("username") or "").lower() == uname:
             return q["id"]
@@ -230,7 +233,8 @@ async def mute_user_24h(chat_id: int, user_id: int):
                 pass
         asyncio.create_task(unmute_later())
         return True
-    except Exception:
+    except Exception as e:
+        print(f"MUTE ERROR: {e}")
         return False
 
 # ================= КЛАВИАТУРЫ =================
@@ -700,18 +704,43 @@ async def cmd_mute(message: Message):
         await message.answer("❌ Недостаточно прав.")
         return
 
-    if not message.reply_to_message:
-        await message.answer("⚠️ Ответь на сообщение пользователя, которого хочешь замутить.")
-        return
+    target_id = None
+    target_name = "пользователь"
 
-    target = message.reply_to_message.from_user
+    if message.reply_to_message:
+        target = message.reply_to_message.from_user
+        target_id = target.id
+        target_name = target.username or target.first_name
+    else:
+        parts = message.text.split(maxsplit=1)
+        if len(parts) > 1:
+            arg = parts[1].strip()
+            if arg.isdigit():
+                target_id = int(arg)
+                target_name = f"ID {target_id}"
+            elif arg.startswith("@"):
+                username = arg[1:].lower()
+                found = find_id_by_username(username)
+                if found:
+                    target_id = found
+                    target_name = f"@{username}"
+                else:
+                    await message.answer("⚠️ Пользователь не найден в кэше. Пусть напишет в чат или используй reply.")
+                    return
+            else:
+                await message.answer("⚠️ Укажи @username или ID, либо ответь на сообщение.")
+                return
+        else:
+            await message.answer("⚠️ Ответь на сообщение, или укажи @username, или ID.")
+            return
+
     try:
         await bot.restrict_chat_member(
             message.chat.id,
-            target.id,
+            target_id,
             permissions=ChatPermissions(can_send_messages=False)
         )
-        await message.answer(f"🔇 @{html.quote(target.username or target.first_name)} замучен.", parse_mode="HTML")
+        await message.answer(f"🔇 {html.quote(str(target_name))} замучен.", parse_mode="HTML")
     except Exception as e:
         await message.answer(f"❌ Ошибка: {e}")
 
@@ -721,15 +750,40 @@ async def cmd_unmute(message: Message):
         await message.answer("❌ Недостаточно прав.")
         return
 
-    if not message.reply_to_message:
-        await message.answer("⚠️ Ответь на сообщение пользователя, которого хочешь размутить.")
-        return
+    target_id = None
+    target_name = "пользователь"
 
-    target = message.reply_to_message.from_user
+    if message.reply_to_message:
+        target = message.reply_to_message.from_user
+        target_id = target.id
+        target_name = target.username or target.first_name
+    else:
+        parts = message.text.split(maxsplit=1)
+        if len(parts) > 1:
+            arg = parts[1].strip()
+            if arg.isdigit():
+                target_id = int(arg)
+                target_name = f"ID {target_id}"
+            elif arg.startswith("@"):
+                username = arg[1:].lower()
+                found = find_id_by_username(username)
+                if found:
+                    target_id = found
+                    target_name = f"@{username}"
+                else:
+                    await message.answer("⚠️ Пользователь не найден в кэше.")
+                    return
+            else:
+                await message.answer("⚠️ Укажи @username или ID.")
+                return
+        else:
+            await message.answer("⚠️ Ответь на сообщение, или укажи @username, или ID.")
+            return
+
     try:
         await bot.restrict_chat_member(
             message.chat.id,
-            target.id,
+            target_id,
             permissions=ChatPermissions(
                 can_send_messages=True,
                 can_send_media_messages=True,
@@ -737,7 +791,7 @@ async def cmd_unmute(message: Message):
                 can_add_web_page_previews=True
             )
         )
-        await message.answer(f"🔊 @{html.quote(target.username or target.first_name)} размучен.", parse_mode="HTML")
+        await message.answer(f"🔊 {html.quote(str(target_name))} размучен.", parse_mode="HTML")
     except Exception as e:
         await message.answer(f"❌ Ошибка: {e}")
 
@@ -768,10 +822,10 @@ async def cmd_ban(message: Message):
                     target_id = found
                     target_name = f"@{username}"
                 else:
-                    await message.answer("⚠️ Не удалось найти пользователя по @тегу. Он ещё не писал боту.")
+                    await message.answer("⚠️ Пользователь не найден в кэше. Пусть напишет в чат или используй reply.")
                     return
             else:
-                await message.answer("⚠️ Укажи @username или ID. Пример: /бан @hpaxe или /бан 123456789")
+                await message.answer("⚠️ Укажи @username или ID, либо ответь на сообщение.")
                 return
         else:
             await message.answer("⚠️ Ответь на сообщение, или укажи @username, или ID.")
@@ -810,7 +864,7 @@ async def cmd_unban(message: Message):
                     target_id = found
                     target_name = f"@{username}"
                 else:
-                    await message.answer("⚠️ Не удалось найти пользователя по @тегу.")
+                    await message.answer("⚠️ Пользователь не найден в кэше.")
                     return
             else:
                 await message.answer("⚠️ Укажи @username или ID.")
@@ -822,6 +876,49 @@ async def cmd_unban(message: Message):
     try:
         await bot.unban_chat_member(message.chat.id, target_id)
         await message.answer(f"✅ {html.quote(str(target_name))} разбанен.", parse_mode="HTML")
+    except Exception as e:
+        await message.answer(f"❌ Ошибка: {e}")
+
+@dp.message(Command("кик", "kick"))
+async def cmd_kick(message: Message):
+    if not can_ban(message.from_user):
+        await message.answer("❌ Недостаточно прав (нужен уровень 3+).")
+        return
+
+    target_id = None
+    target_name = "пользователь"
+
+    if message.reply_to_message:
+        target = message.reply_to_message.from_user
+        target_id = target.id
+        target_name = target.username or target.first_name
+    else:
+        parts = message.text.split(maxsplit=1)
+        if len(parts) > 1:
+            arg = parts[1].strip()
+            if arg.isdigit():
+                target_id = int(arg)
+                target_name = f"ID {target_id}"
+            elif arg.startswith("@"):
+                username = arg[1:].lower()
+                found = find_id_by_username(username)
+                if found:
+                    target_id = found
+                    target_name = f"@{username}"
+                else:
+                    await message.answer("⚠️ Пользователь не найден в кэше. Пусть напишет в чат или используй reply.")
+                    return
+            else:
+                await message.answer("⚠️ Укажи @username или ID, либо ответь на сообщение.")
+                return
+        else:
+            await message.answer("⚠️ Ответь на сообщение, или укажи @username, или ID.")
+            return
+
+    try:
+        await bot.ban_chat_member(message.chat.id, target_id)
+        await bot.unban_chat_member(message.chat.id, target_id)
+        await message.answer(f"👢 {html.quote(str(target_name))} кикнут.", parse_mode="HTML")
     except Exception as e:
         await message.answer(f"❌ Ошибка: {e}")
 
@@ -875,6 +972,7 @@ async def handle_text(message: Message):
             "/setrules", "/задатьправила", "/setwelcome", "/задатьприветствие",
             "/mute", "/мут", "/unmute", "/размут",
             "/бан", "/ban", "/разбан", "/unban",
+            "/кик", "/kick",
             "/предложение", "/идея", "/предложения", "/идеи",
             "/топ", "/top", "/автомуть", "/automute",
             "/dice", "/dart", "/ball", "/football", "/bowling", "/slot"
@@ -884,7 +982,11 @@ async def handle_text(message: Message):
 
     user_id = message.from_user.id
 
-    # Проверка 18+ (GIF/видео/фото/стикер)
+    # Кэш пользователей
+    if message.chat.type != "private" and message.from_user.username:
+        USER_CACHE[message.from_user.username.lower()] = message.from_user.id
+
+    # Проверка 18+
     if message.chat.type != "private" and AUTO_MUTE_18 and not is_mod(message.from_user):
         caption = (message.caption or "").lower()
         if message.animation or message.video or message.photo or message.sticker:
@@ -896,7 +998,6 @@ async def handle_text(message: Message):
                     )
                 return
 
-        # Проверка текста на 18+
         if is_bad_content(message.text):
             if await mute_user_24h(message.chat.id, user_id):
                 await message.answer(
