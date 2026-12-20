@@ -46,6 +46,13 @@ FILES = {
     },
 }
 
+# ================= ВИДЕО =================
+VIDEOS = {
+    "установка": TUTORIALS,
+    "туториал": TUTORIALS,
+    "обзор": CHANNEL,
+}
+
 # ================= БЫСТРЫЕ КОМАНДЫ =================
 ALIASES = {
     "!гл": "GL",
@@ -108,6 +115,13 @@ def versions_menu():
          InlineKeyboardButton(text="🌏 TW 64", url=FILES["TW"]["64 APK"])],
     ])
 
+def video_menu():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📹 Установка APK+OBB", url=VIDEOS["установка"]),
+         InlineKeyboardButton(text="🎮 Обзор", url=VIDEOS["обзор"])],
+        [InlineKeyboardButton(text="📚 Туториал", url=VIDEOS["туториал"])],
+    ])
+
 # ================= БАЗА ВОПРОСОВ =================
 FAQ = {
     "как установить": (
@@ -157,6 +171,8 @@ FAQ = {
     "глобал": "🌎 GL — напиши <code>!гл</code>",
     "лайт": "🌍 LIGHT — напиши <code>!лайт</code>",
     "тайвань": "🌏 TW — напиши <code>!тв</code>",
+    "видео": "🎬 Видео-инструкции: /video",
+    "туториал видео": "🎬 Видео: /video",
 }
 
 # ================= КОМАНДЫ =================
@@ -164,8 +180,12 @@ FAQ = {
 async def cmd_start(message: Message):
     await message.answer(
         f"👋 Привет, <b>{message.from_user.first_name}</b>!\n\n"
-        "Я помощник канала <b>PUBG APK OBB</b>.\n"
-        "Пиши вопрос или выбирай раздел 👇",
+        "Я помощник канала <b>PUBG APK OBB</b>.\n\n"
+        "Что я умею:\n"
+        "📦 Находить APK и OBB — напиши <code>!гл</code>, <code>!вн</code>, <code>!кр</code>, <code>!лайт</code> или <code>!тв</code>\n"
+        "📚 Давать инструкции — напиши «как установить»\n"
+        "❓ Передавать вопросы администрации\n\n"
+        "Выбирай раздел ниже 👇",
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
@@ -173,15 +193,19 @@ async def cmd_start(message: Message):
 @dp.message(Command("help"))
 async def cmd_help(message: Message):
     await message.answer(
-        "❓ <b>Команды:</b>\n"
-        "/start — меню\n"
-        "/versions — все APK и OBB\n"
-        "/contacts — контакты\n"
-        "/faq — частые вопросы\n"
-        "/rules — правила\n"
-        "/info — о боте\n"
-        "/ping — проверка\n\n"
-        "Быстрый поиск: <code>!гл</code>, <code>!вн</code>, <code>!кр</code>, <code>!лайт</code>, <code>!тв</code>",
+        "❓ <b>Помощь</b>\n\n"
+        "Я помогаю находить APK и OBB файлы для разных версий PUBG.\n\n"
+        "📦 <b>Как найти файл:</b>\n"
+        "• Просто напиши <code>!гл</code> — для глобальной версии\n"
+        "• <code>!вн</code> — Вьетнам\n"
+        "• <code>!кр</code> — Корея/Япония\n"
+        "• <code>!лайт</code> — лёгкая версия\n"
+        "• <code>!тв</code> — Тайвань\n\n"
+        "📱 <b>Все версии сразу:</b> /versions\n"
+        "📚 <b>Инструкции:</b> /video\n"
+        "📞 <b>Контакты:</b> /contacts\n"
+        "📜 <b>Правила:</b> /rules\n\n"
+        "❓ <b>Если не понял вопрос</b> — напиши его обычными словами, я передам администрации.",
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
@@ -191,6 +215,14 @@ async def cmd_versions(message: Message):
     await message.answer(
         "📱 <b>Выбери версию PUBG (APK и OBB):</b>",
         reply_markup=versions_menu(),
+        parse_mode="HTML"
+    )
+
+@dp.message(Command("video"))
+async def cmd_video(message: Message):
+    await message.answer(
+        "🎬 <b>Видео:</b>\nВыбери, что посмотреть 👇",
+        reply_markup=video_menu(),
         parse_mode="HTML"
     )
 
@@ -267,6 +299,11 @@ async def handle_text(message: Message):
 
     text = message.text.lower()
 
+    # Быстрая команда !видео
+    if text.startswith("!видео") or text.startswith("!video"):
+        await cmd_video(message)
+        return
+
     # Быстрые команды
     for alias, region in ALIASES.items():
         if text.startswith(alias):
@@ -287,8 +324,7 @@ async def handle_text(message: Message):
     if message.chat.type == "private":
         question = (
             f"❓ <b>Вопрос от пользователя</b>\n"
-            f"👤 {message.from_user.first_name} (@{message.from_user.username})\n"
-            f"🆔 <code>{message.from_user.id}</code>\n\n"
+            f"👤 {message.from_user.first_name} (@{message.from_user.username})\n\n"
             f"{message.text}"
         )
         sent = False
