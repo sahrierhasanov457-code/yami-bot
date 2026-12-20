@@ -8,10 +8,10 @@ from aiogram.types import (
 
 # ================= НАСТРОЙКИ =================
 BOT_TOKEN = "9133950532:AAEJhUsYSTJMHBNoQhgkftKc-fQNFodf3SI"
-BOT_USERNAME = "YamiHelperRuBot"  # ← замени на свой username без @
+BOT_USERNAME =[6651162202]
 
 # ID админов/модераторов (узнать через @userinfobot)
-ADMINS = [123456789]  # ← замени на свои ID, например [111111111, 222222222]
+ADMINS = [6651162202]
 
 CHANNEL = "https://t.me/pubgmobileapkobbofficial"
 CHAT = "https://t.me/+tAXgewTlgRQ5MWQy"
