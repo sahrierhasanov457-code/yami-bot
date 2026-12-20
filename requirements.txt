@@ -1,2 +1,3 @@
-aiogram
-matplotlib
+aiogram>=3.4.0
+aiosqlite
+python-dotenv
