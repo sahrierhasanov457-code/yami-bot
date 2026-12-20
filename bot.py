@@ -3,14 +3,12 @@ import time
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command
 from aiogram.types import (
-    Message, InlineKeyboardMarkup, InlineKeyboardButton
+    Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
 )
 
 # ================= НАСТРОЙКИ =================
 BOT_TOKEN = "9133950532:AAEJhUsYSTJMHBNoQhgkftKc-fQNFodf3SI"
 BOT_USERNAME = "YamiHelperRuBot"
-
-# ID админов (твой ID)
 ADMINS = [6651162202]
 
 CHANNEL = "https://t.me/pubgmobileapkobbofficial"
@@ -46,29 +44,18 @@ FILES = {
     },
 }
 
-# ================= ВИДЕО =================
 VIDEOS = {
     "установка": TUTORIALS,
     "туториал": TUTORIALS,
     "обзор": CHANNEL,
 }
 
-# ================= БЫСТРЫЕ КОМАНДЫ =================
 ALIASES = {
-    "!гл": "GL",
-    "!gl": "GL",
-    "!глобал": "GL",
-    "!вн": "VN",
-    "!vn": "VN",
-    "!вьетнам": "VN",
-    "!кр": "KR",
-    "!kr": "KR",
-    "!корея": "KR",
-    "!лайт": "LIGHT",
-    "!light": "LIGHT",
-    "!тв": "TW",
-    "!tw": "TW",
-    "!тайвань": "TW",
+    "!гл": "GL", "!gl": "GL", "!глобал": "GL",
+    "!вн": "VN", "!vn": "VN", "!вьетнам": "VN",
+    "!кр": "KR", "!kr": "KR", "!корея": "KR",
+    "!лайт": "LIGHT", "!light": "LIGHT",
+    "!тв": "TW", "!tw": "TW", "!тайвань": "TW",
 }
 
 bot = Bot(token=BOT_TOKEN)
@@ -76,6 +63,9 @@ dp = Dispatcher()
 
 last_msg = {}
 COOLDOWN = 2
+
+# Хранилище: кому отвечает админ (user_id админа -> id пользователя)
+pending_reply = {}
 
 # ================= КЛАВИАТУРЫ =================
 def main_menu():
@@ -122,7 +112,12 @@ def video_menu():
         [InlineKeyboardButton(text="📚 Туториал", url=VIDEOS["туториал"])],
     ])
 
-# ================= БАЗА ВОПРОСОВ =================
+def reply_kb(user_id: int):
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✉️ Ответить", callback_data=f"reply_{user_id}")]
+    ])
+
+# ================= FAQ =================
 FAQ = {
     "как установить": (
         "📦 <b>Как установить APK + OBB:</b>\n\n"
@@ -268,6 +263,22 @@ async def cmd_info(message: Message):
 async def cmd_ping(message: Message):
     await message.answer("🏓 Pong! Бот работает.")
 
+# ================= КНОПКА ОТВЕТИТЬ (АДМИН) =================
+@dp.callback_query(F.data.startswith("reply_"))
+async def cb_reply(callback: CallbackQuery):
+    if callback.from_user.id not in ADMINS:
+        await callback.answer("Только для администраторов.", show_alert=True)
+        return
+
+    user_id = int(callback.data.split("_")[1])
+    pending_reply[callback.from_user.id] = user_id
+
+    await callback.message.answer(
+        f"✍️ Напиши ответ для пользователя <code>{user_id}</code> (следующим сообщением):",
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
 # ================= ТЕКСТ =================
 @dp.message(F.text)
 async def handle_text(message: Message):
@@ -280,7 +291,23 @@ async def handle_text(message: Message):
         if f"@{BOT_USERNAME.lower()}" not in message.text.lower():
             return
 
-    # 3. В группах отвечаем только на !, / или reply на наши сообщения
+    user_id = message.from_user.id
+
+    # 3. Если админ сейчас отвечает пользователю — перехватываем сообщение
+    if user_id in pending_reply and user_id in ADMINS:
+        target_id = pending_reply.pop(user_id)
+        try:
+            await bot.send_message(
+                target_id,
+                f"💬 <b>Ответ администрации:</b>\n\n{message.text}",
+                parse_mode="HTML"
+            )
+            await message.answer(f"✅ Ответ отправлен пользователю <code>{target_id}</code>.", parse_mode="HTML")
+        except Exception as e:
+            await message.answer(f"❌ Не удалось отправить: {e}")
+        return
+
+    # 4. В группах отвечаем только на !, / или reply на наши сообщения
     if message.chat.type != "private":
         if not (
             message.text.startswith("!")
@@ -289,7 +316,6 @@ async def handle_text(message: Message):
         ):
             return
 
-    user_id = message.from_user.id
     now = time.time()
     if user_id in last_msg and now - last_msg[user_id] < COOLDOWN:
         return
@@ -312,7 +338,7 @@ async def handle_text(message: Message):
             )
             return
 
-    # Если спрашивают про установку чего-либо — отвечаем инструкцией (а не ссылкой на софт)
+    # Установка
     if "как установить" in text or "установка" in text or "установить софт" in text:
         await message.answer(FAQ["как установить"], parse_mode="HTML", disable_web_page_preview=True)
         return
@@ -333,7 +359,12 @@ async def handle_text(message: Message):
         sent = False
         for admin_id in ADMINS:
             try:
-                await bot.send_message(admin_id, question, parse_mode="HTML")
+                await bot.send_message(
+                    admin_id,
+                    question,
+                    reply_markup=reply_kb(user_id),
+                    parse_mode="HTML"
+                )
                 sent = True
             except Exception:
                 pass
