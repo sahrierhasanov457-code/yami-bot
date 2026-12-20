@@ -27,6 +27,7 @@ MANAGER = "https://t.me/TTBUBLIKI"
 DATA_FILE = "data.json"
 STATS_FILE = "stats.json"
 WARNS_FILE = "warns.json"
+VIP_FILE = "vip.json"
 
 RANKS = {
     6: "👑 Владыка YAMI",
@@ -37,6 +38,18 @@ RANKS = {
     1: "🍀 Наблюдатель",
 }
 
+# ================= VIP =================
+VIP_LEVELS = {
+    "bronze":  {"name": "🥉 Бронза",  "emoji": "🥉", "color": "bronze",  "days": 30,  "price": "—"},
+    "silver":  {"name": "🥈 Серебро", "emoji": "🥈", "color": "silver",  "days": 60,  "price": "—"},
+    "gold":    {"name": "🥇 Золото",  "emoji": "🥇", "color": "gold",    "days": 90,  "price": "—"},
+    "diamond": {"name": "💎 Алмаз",   "emoji": "💎", "color": "diamond", "days": 180, "price": "—"},
+    "legend":  {"name": "👑 Легенда", "emoji": "👑", "color": "legend",  "days": 365, "price": "—"},
+}
+
+DEFAULT_VIP = "bronze"
+
+# ================= ПРОЧЕЕ =================
 AUTO_MUTE_18 = True
 MUTE_SECONDS = 86400
 BAD_WORDS = ["18+", "порно", "секс", "xxx", "nude", "эротика", "интим", "прон"]
@@ -176,28 +189,106 @@ STATS = load_stats()
 STATS.pop("yami_owner_fake", None)
 
 
-# ================= ВАРНЫ =================
-def load_warns():
-    if os.path.exists(WARNS_FILE):
+# ================= VIP =================
+def load_vip():
+    if os.path.exists(VIP_FILE):
         try:
-            with open(WARNS_FILE, "r", encoding="utf-8") as f:
+            with open(VIP_FILE, "r", encoding="utf-8") as f:
                 return json.load(f)
         except Exception:
             return {}
     return {}
 
 
-def save_warns(data):
-    with open(WARNS_FILE, "w", encoding="utf-8") as f:
+def save_vip(data):
+    with open(VIP_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 
-WARNS = load_warns()
+# VIP = { user_id_str: {"level": "gold", "name": "Имя", "since": unix, "expires": unix, "mod": id, "mod_name": str} }
+VIP = load_vip()
 
-for _k, _v in list(WARNS.items()):
-    if isinstance(_v, int):
-        WARNS[_k] = [{"reason": "Спам/нарушение (старый варн)", "time": time.time(), "mod": 0, "mod_name": "Система"}] * _v
-save_warns(WARNS)
+
+def get_vip(user_id: int):
+    vip = VIP.get(str(user_id))
+    if not vip:
+        return None
+    if vip.get("expires", 0) and time.time() > vip["expires"]:
+        VIP.pop(str(user_id), None)
+        save_vip(VIP)
+        return None
+    return vip
+
+
+def is_vip(user_id: int) -> bool:
+    return get_vip(user_id) is not None
+
+
+def add_vip(user_id: int, level: str, name: str, days: int, mod_id: int, mod_name: str):
+    if level not in VIP_LEVELS:
+        level = DEFAULT_VIP
+    now = time.time()
+    VIP[str(user_id)] = {
+        "level": level,
+        "name": name,
+        "since": now,
+        "expires": now + days * 86400,
+        "mod": mod_id,
+        "mod_name": mod_name,
+    }
+    save_vip(VIP)
+
+
+def remove_vip(user_id: int) -> bool:
+    uid = str(user_id)
+    if uid in VIP:
+        VIP.pop(uid, None)
+        save_vip(VIP)
+        return True
+    return False
+
+
+def get_vip_level_info(vip):
+    if not vip:
+        return None
+    return VIP_LEVELS.get(vip.get("level", DEFAULT_VIP), VIP_LEVELS[DEFAULT_VIP])
+
+
+def format_vip_card(user_id: int, username: str = "", first_name: str = "") -> str:
+    vip = get_vip(user_id)
+    if not vip:
+        return ""
+
+    info = get_vip_level_info(vip)
+    name = vip.get("name") or first_name or username or f"ID {user_id}"
+    since = time.strftime("%d.%m.%Y", time.localtime(vip.get("since", 0)))
+    expires = vip.get("expires", 0)
+    left_days = max(0, int((expires - time.time()) / 86400)) if expires else "∞"
+    expires_str = time.strftime("%d.%m.%Y", time.localtime(expires)) if expires else "∞"
+
+    return (
+        "╔══════════════════════════╗\n"
+        f"║   {info['emoji']} <b>VIP {info['name'].split(' ', 1)[1].upper()}</b> {info['emoji']}   ║\n"
+        "╚══════════════════════════╝\n\n"
+        f"👤 <b>{html.quote(name)}</b>\n"
+        f"🆔 <code>{user_id}</code>\n"
+        f"📛 @{html.quote(username or '—')}\n\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
+        f"🎖 <b>Уровень:</b> {info['name']}\n"
+        f"📅 <b>С:</b> {since}\n"
+        f"⏳ <b>До:</b> {expires_str}\n"
+        f"🕐 <b>Осталось:</b> <b>{left_days}</b> дн.\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
+        f"👮 <b>Выдал:</b> {html.quote(vip.get('mod_name', '—'))}\n"
+    )
+
+
+def format_vip_short(user_id: int) -> str:
+    vip = get_vip(user_id)
+    if not vip:
+        return ""
+    info = get_vip_level_info(vip)
+    return f"{info['emoji']} <b>{info['name']}</b>"
 
 
 def record_message(user):
@@ -281,6 +372,10 @@ def can_ban(user) -> bool:
     return get_level(user) >= 3
 
 
+def can_vip(user) -> bool:
+    return get_level(user) >= 4
+
+
 def find_id_by_username(username: str):
     uname = username.lower().lstrip("@")
     if uname in USER_CACHE:
@@ -342,6 +437,29 @@ async def mute_user_24h(chat_id: int, user_id: int):
 
 
 # ================= ВАРНЫ ФУНКЦИИ =================
+def load_warns():
+    if os.path.exists(WARNS_FILE):
+        try:
+            with open(WARNS_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return {}
+    return {}
+
+
+def save_warns(data):
+    with open(WARNS_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+WARNS = load_warns()
+
+for _k, _v in list(WARNS.items()):
+    if isinstance(_v, int):
+        WARNS[_k] = [{"reason": "Спам/нарушение (старый варн)", "time": time.time(), "mod": 0, "mod_name": "Система"}] * _v
+save_warns(WARNS)
+
+
 def add_warn(user_id: int, reason: str, mod_id: int, mod_name: str):
     uid = str(user_id)
     WARNS.setdefault(uid, [])
@@ -402,6 +520,25 @@ async def auto_remove_warns_task():
         await asyncio.sleep(600)
 
 
+# ================= АВТОСНЯТИЕ VIP =================
+async def auto_remove_vip_task():
+    while True:
+        try:
+            now = time.time()
+            changed = False
+            for uid in list(VIP.keys()):
+                vip = VIP.get(uid, {})
+                if vip.get("expires", 0) and now > vip["expires"]:
+                    VIP.pop(uid, None)
+                    changed = True
+            if changed:
+                save_vip(VIP)
+                print("[AUTO-VIP] Удалены просроченные VIP.")
+        except Exception as e:
+            print(f"[AUTO-VIP] ERROR: {e}")
+        await asyncio.sleep(3600)
+
+
 # ================= АНТИСПАМ =================
 async def handle_spam(message: Message) -> bool:
     if not ANTISPAM_ENABLED:
@@ -449,8 +586,9 @@ def main_menu():
          InlineKeyboardButton(text="🎮 Приватный софт", url=PRIVATE_SOFT)],
         [InlineKeyboardButton(text="💡 Предложение", callback_data="suggest"),
          InlineKeyboardButton(text="⚙️ Настройки", callback_data="settings")],
-        [InlineKeyboardButton(text="👑 Владелец", url=OWNER),
-         InlineKeyboardButton(text="🛡️ Менеджер", url=MANAGER)],
+        [InlineKeyboardButton(text="💎 VIP", callback_data="vip_menu"),
+         InlineKeyboardButton(text="👑 Владелец", url=OWNER)],
+        [InlineKeyboardButton(text="🛡️ Менеджер", url=MANAGER)],
     ])
 
 
@@ -460,6 +598,15 @@ def settings_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=f"🛡 Антиспам: {status}", callback_data="toggle_antispam")],
         [InlineKeyboardButton(text=f"🔗 Фильтр ссылок: {link_status}", callback_data="toggle_link")],
+        [InlineKeyboardButton(text="⬅️ Назад", callback_data="back_menu")],
+    ])
+
+
+def vip_menu():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="💎 Мой VIP", callback_data="vip_my"),
+         InlineKeyboardButton(text="👥 Все VIP", callback_data="vip_list")],
+        [InlineKeyboardButton(text="📖 О VIP", callback_data="vip_info")],
         [InlineKeyboardButton(text="⬅️ Назад", callback_data="back_menu")],
     ])
 
@@ -512,23 +659,23 @@ def reply_kb(user_id: int):
 FAQ = {
     "как установить": (
         "📦 <b>Как установить APK + OBB:</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
         "1️⃣ Скачай APK и OBB\n"
         "2️⃣ Установи APK\n"
         "3️⃣ Распакуй OBB в <code>Android/obb/</code>\n"
         "4️⃣ Запусти игру\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
         "🎬 Видео: " + TUTORIALS
     ),
     "как скачать": "📥 Все версии в закрепе канала:\n" + CHANNEL,
     "где скачать": "📥 Все версии в закрепе канала:\n" + CHANNEL,
     "не работает": (
         "⚠️ <b>Проверь:</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
         "• OBB в <code>Android/obb/</code>\n"
         "• Версия APK = версии OBB\n"
         "• Достаточно места\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
         "Не помогло? " + CHAT
     ),
     "вылетает": "⚠️ Попробуй переустановить APK и заново распаковать OBB. Если не помогло — напиши в чат: " + CHAT,
@@ -569,11 +716,18 @@ FAQ = {
 # ================= КОМАНДЫ =================
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
+    vip = get_vip(message.from_user.id)
+    vip_line = ""
+    if vip:
+        info = get_vip_level_info(vip)
+        vip_line = f"{info['emoji']} <b>VIP {info['name']}</b>\n\n"
+
     await message.answer(
         "╔══════════════════════════╗\n"
         "║  🛡️ <b>YAMI SUPPORT</b>  🛡️  ║\n"
         "╚══════════════════════════╝\n\n"
-        f"👋 Привет, <b>{html.quote(message.from_user.first_name)}</b>!\n\n"
+        f"👋 Привет, <b>{html.quote(message.from_user.first_name)}</b>!\n"
+        f"{vip_line}"
         "Я <b>Yami Support</b> — официальный помощник\n\n"
         "━━━━━━━━━━━━━━━━━━━━━━\n"
         "📦 <b>Находить APK и OBB</b>\n"
@@ -588,7 +742,9 @@ async def cmd_start(message: Message):
         "🚫 <b>Автомуть 18+</b>\n"
         "     /автомуть вкл / выкл\n\n"
         "⚠️ <b>Варны</b>\n"
-        "     /warn  /unwarn  /warns\n"
+        "     /warn  /unwarn  /warns\n\n"
+        "💎 <b>VIP-статус</b>\n"
+        "     /vip  /unvip  /viplist  /myvip\n"
         "━━━━━━━━━━━━━━━━━━━━━━\n\n"
         "👇 <b>Выбирай раздел ниже</b>",
         reply_markup=main_menu(),
@@ -614,6 +770,7 @@ async def cmd_help(message: Message):
         "🏆 <b>Топ:</b> /топ день, /топ неделя, /топ месяц\n"
         "🚫 <b>Автомуть 18+:</b> /автомуть вкл/выкл\n"
         "⚠️ <b>Варны:</b> /warn, /unwarn, /warns, /варнлист\n"
+        "💎 <b>VIP:</b> /vip, /unvip, /viplist, /myvip\n"
         "📖 <b>Все команды:</b> /команды\n"
         "👮 <b>Модераторы:</b> /модераторы\n"
         "📞 <b>Контакты:</b> /contacts\n"
@@ -650,6 +807,8 @@ async def cmd_commands(message: Message):
         "• /модераторы — список модераторов\n"
         "• /warns — посмотреть свои варны\n"
         "• /варнлист @user — варны юзера\n"
+        "• /myvip — моя VIP-карточка\n"
+        "• /viplist — список VIP-пользователей\n"
         "━━━━━━━━━━━━━━━━━━━━━━\n"
         "📦 <b>Быстрый поиск файлов:</b>\n"
         "• <code>!гл</code> — глобальная\n"
@@ -698,6 +857,8 @@ async def cmd_commands(message: Message):
             "• /модератор @user — назначить модером\n"
             "• /старший @user — назначить старшим\n"
             "• /clearwarns @user — снять все варны\n"
+            "• /vip @user [дней] — выдать VIP\n"
+            "• /unvip @user — снять VIP\n"
         )
 
     if lvl >= 5:
@@ -890,7 +1051,166 @@ async def cmd_top(message: Message):
     await message.answer(text, parse_mode="HTML")
 
 
-# ================= ВОПРОСЫ / ПРЕДЛОЖЕНИЯ — ДОСТУПНЫ ВСЕМ =================
+# ================= VIP =================
+@dp.message(Command("vip"))
+async def cmd_vip(message: Message):
+    if not can_vip(message.from_user):
+        await message.answer("❌ Только уровень 4+ может выдавать VIP.")
+        return
+
+    parts = message.text.split(maxsplit=2)
+    if len(parts) < 2:
+        await message.answer(
+            "⚠️ Использование: <code>/vip @username [дней]</code>\n"
+            "Пример: <code>/vip @user 30</code> — VIP на 30 дней\n"
+            "Или ответь на сообщение: <code>/vip 30</code>",
+            parse_mode="HTML"
+        )
+        return
+
+    # определение цели
+    target_id = None
+    target_name = None
+    if message.reply_to_message:
+        target = message.reply_to_message.from_user
+        target_id = target.id
+        target_name = target.username or target.first_name
+        # остальные аргументы — дни
+        days_arg = parts[1].strip() if len(parts) > 1 else None
+    else:
+        arg = parts[1].strip()
+        if arg.isdigit():
+            # reply-контекст не сработал — ищем по ID
+            target_id = int(arg)
+            target_name = f"ID {arg}"
+            days_arg = parts[2].strip() if len(parts) > 2 else None
+        elif arg.startswith("@"):
+            username = arg[1:].lower()
+            found = find_id_by_username(username)
+            if not found:
+                await message.answer("⚠️ Пользователь не найден. Пусть напишет в чат.")
+                return
+            target_id = found
+            target_name = f"@{username}"
+            days_arg = parts[2].strip() if len(parts) > 2 else None
+        else:
+            await message.answer("⚠️ Укажи @username или ответь на сообщение.")
+            return
+
+    days = 30  # по умолчанию
+    if days_arg and days_arg.isdigit():
+        days = int(days_arg)
+    days = max(1, min(days, 3650))
+
+    # имя из reply или из кэша
+    name = target_name or f"ID {target_id}"
+    if message.reply_to_message:
+        name = message.reply_to_message.from_user.first_name or name
+
+    add_vip(
+        target_id,
+        DEFAULT_VIP,
+        name,
+        days,
+        message.from_user.id,
+        message.from_user.first_name or "—"
+    )
+
+    await message.answer(
+        f"💎 <b>VIP выдан</b>\n"
+        f"━━━━━━━━━━━━━━━━━━━━━━\n"
+        f"👤 {html.quote(name)}\n"
+        f"📅 Срок: <b>{days} дн.</b>\n"
+        f"👮 Выдал: {html.quote(message.from_user.first_name or '—')}\n"
+        f"━━━━━━━━━━━━━━━━━━━━━━\n"
+        f"📋 Карточка: <code>/myvip</code>",
+        parse_mode="HTML"
+    )
+
+
+@dp.message(Command("unvip", "снятьвип"))
+async def cmd_unvip(message: Message):
+    if not can_vip(message.from_user):
+        await message.answer("❌ Только уровень 4+ может снимать VIP.")
+        return
+
+    target_id, target_name, _ = await _resolve_target(message)
+    if target_id is None:
+        return
+
+    if remove_vip(target_id):
+        await message.answer(
+            f"✅ VIP снят с {html.quote(str(target_name))}.",
+            parse_mode="HTML"
+        )
+    else:
+        await message.answer(
+            f"❌ У {html.quote(str(target_name))} нет VIP.",
+            parse_mode="HTML"
+        )
+
+
+@dp.message(Command("myvip", "мойвип"))
+async def cmd_myvip(message: Message):
+    vip = get_vip(message.from_user.id)
+    if not vip:
+        await message.answer(
+            "💎 <b>У тебя нет VIP-статуса</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━━━\n"
+            "VIP выдаётся администрацией за активность.\n"
+            "Напиши в чат — тебя заметят! 😉",
+            parse_mode="HTML"
+        )
+        return
+
+    card = format_vip_card(
+        message.from_user.id,
+        username=message.from_user.username or "",
+        first_name=message.from_user.first_name or ""
+    )
+    await message.answer(card, parse_mode="HTML")
+
+
+@dp.message(Command("viplist", "списоквип", "випы"))
+async def cmd_viplist(message: Message):
+    if not VIP:
+        await message.answer("💎 <b>VIP-пользователей пока нет.</b>", parse_mode="HTML")
+        return
+
+    text = (
+        "💎 <b>VIP-пользователи Yami Support</b>\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
+    )
+    active = 0
+    for uid, vip in sorted(VIP.items(), key=lambda x: x[1].get("expires", 0)):
+        info = get_vip_level_info(vip)
+        if not info:
+            continue
+        active += 1
+        name = vip.get("name", f"ID {uid}")
+        expires = vip.get("expires", 0)
+        if expires:
+            left = max(0, int((expires - time.time()) / 86400))
+            left_str = f"⏳ {left} дн."
+        else:
+            left_str = "♾ Навсегда"
+        text += (
+            f"{info['emoji']} <b>{html.quote(name)}</b>\n"
+            f"   {left_str}\n"
+        )
+
+    if active == 0:
+        await message.answer("💎 <b>Активных VIP нет.</b>", parse_mode="HTML")
+        return
+
+    text += (
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
+        f"👥 Всего VIP: <b>{active}</b>"
+    )
+    await message.answer(text, parse_mode="HTML")
+
+
+# ================= ВОПРОСЫ / ПРЕДЛОЖЕНИЯ =================
 @dp.message(Command("вопросы", "вопрос"))
 async def cmd_questions(message: Message):
     if not QUESTIONS:
@@ -1012,10 +1332,14 @@ async def cmd_moderators(message: Message):
         name = info.get("name", "")
         lvl = info.get("level", 0)
         rank = RANKS.get(lvl, "—")
+        vip_mark = ""
+        if u.lower() in USER_CACHE:
+            if is_vip(USER_CACHE[u.lower()]):
+                vip_mark = " 💎"
         if name:
-            text += f"{rank}\n   <b>{html.quote(name)}</b> — @{html.quote(u)}\n"
+            text += f"{rank}{vip_mark}\n   <b>{html.quote(name)}</b> — @{html.quote(u)}\n"
         else:
-            text += f"{rank}\n   @{html.quote(u)}\n"
+            text += f"{rank}{vip_mark}\n   @{html.quote(u)}\n"
 
     await message.answer(text, parse_mode="HTML")
 
@@ -1483,6 +1807,57 @@ async def cb_settings(callback: CallbackQuery):
     await callback.answer()
 
 
+@dp.callback_query(F.data == "vip_menu")
+async def cb_vip_menu(callback: CallbackQuery):
+    await callback.message.edit_reply_markup(reply_markup=vip_menu())
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "vip_my")
+async def cb_vip_my(callback: CallbackQuery):
+    await callback.answer()
+    vip = get_vip(callback.from_user.id)
+    if not vip:
+        await callback.message.answer(
+            "💎 <b>У тебя нет VIP-статуса</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━━━\n"
+            "VIP выдаётся администрацией за активность.",
+            parse_mode="HTML"
+        )
+        return
+    card = format_vip_card(
+        callback.from_user.id,
+        username=callback.from_user.username or "",
+        first_name=callback.from_user.first_name or ""
+    )
+    await callback.message.answer(card, parse_mode="HTML")
+
+
+@dp.callback_query(F.data == "vip_list")
+async def cb_vip_list(callback: CallbackQuery):
+    await callback.answer()
+    await cmd_viplist(callback.message)
+
+
+@dp.callback_query(F.data == "vip_info")
+async def cb_vip_info(callback: CallbackQuery):
+    await callback.answer()
+    await callback.message.answer(
+        "💎 <b>О VIP-статусе</b>\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
+        "VIP-статус выдаётся администрацией\n"
+        "за активность, помощь и поддержку чата.\n\n"
+        "📌 <b>Что даёт VIP:</b>\n"
+        "• Красивая карточка /myvip\n"
+        "• Место в /viplist\n"
+        "• VIP-бейдж в /модераторы\n"
+        "• Приоритет в вопросах\n\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
+        "👮 Выдают: уровень 4+ (Старший модератор)",
+        parse_mode="HTML"
+    )
+
+
 @dp.callback_query(F.data == "toggle_antispam")
 async def cb_toggle_antispam(callback: CallbackQuery):
     global ANTISPAM_ENABLED
@@ -1577,7 +1952,9 @@ async def handle_text(message: Message):
             "/антиспам", "/antispam",
             "/warn", "/варн", "/unwarn", "/снятьварн", "/унварн",
             "/clearwarns", "/очиститьварны", "/warns", "/варны",
-            "/варнлист", "/warnlist"
+            "/варнлист", "/warnlist",
+            "/vip", "/unvip", "/снятьвип", "/viplist",
+            "/списоквип", "/випы", "/myvip", "/мойвип"
         ]
         if not any(message.text.lower().startswith(cmd) for cmd in allowed):
             return
@@ -1743,6 +2120,7 @@ async def handle_text(message: Message):
 async def main():
     await bot.delete_webhook(drop_pending_updates=True)
     asyncio.create_task(auto_remove_warns_task())
+    asyncio.create_task(auto_remove_vip_task())
     print("🛡️ Yami Support запущен...")
     await dp.start_polling(bot)
 
