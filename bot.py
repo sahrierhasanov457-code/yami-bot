@@ -5,7 +5,8 @@ import os
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command
 from aiogram.types import (
-    Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
+    Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery,
+    ChatPermissions
 )
 from aiogram.enums import ChatMemberStatus
 from aiogram.types import ChatMemberUpdated
@@ -24,7 +25,7 @@ MANAGER = "https://t.me/TTBUBLIKI"
 
 DATA_FILE = "data.json"
 
-# ================= ФАЙЛЫ (APK / OBB) =================
+# ================= ФАЙЛЫ =================
 FILES = {
     "GL": {
         "32 APK": "https://t.me/pubgmobileapkobbofficial/28",
@@ -72,9 +73,9 @@ COOLDOWN = 2
 pending_reply = {}
 QUESTIONS = []
 
-# ================= ХРАНЕНИЕ НАСТРОЕК =================
+# ================= ХРАНЕНИЕ =================
 DEFAULT_DATA = {
-    "mods": {},
+    "mods": {},  # username -> уровень (1-5)
     "rules": (
         "📜 <b>Правила чата:</b>\n"
         "1. Без спама и рекламы\n"
@@ -105,9 +106,31 @@ def save_data(data):
 
 DATA = load_data()
 
-def get_admins():
-    """Главный админ + модераторы из базы."""
-    return [MAIN_ADMIN] + [int(x) for x in DATA["mods"].keys()]
+# ================= УРОВНИ =================
+def get_level(user) -> int:
+    if user.id == MAIN_ADMIN:
+        return 6
+    username = (user.username or "").lower()
+    if username:
+        for u, lvl in DATA["mods"].items():
+            if u.lower() == username:
+                return int(lvl)
+    return 0
+
+def is_admin(user) -> bool:
+    return get_level(user) >= 3
+
+def can_add_mods(user) -> bool:
+    return get_level(user) >= 4
+
+def can_edit_content(user) -> bool:
+    return get_level(user) >= 5
+
+def is_mod(user) -> bool:
+    return get_level(user) >= 1
+
+def can_mute(user) -> bool:
+    return get_level(user) >= 2  # помощник (2), модер (3), ст.модер (4), зам (5), владелец (6)
 
 # ================= КЛАВИАТУРЫ =================
 def main_menu():
@@ -300,7 +323,7 @@ async def cmd_info(message: Message):
 async def cmd_ping(message: Message):
     await message.answer("🏓 Pong! Бот работает.")
 
-# ================= АНИМИРОВАННЫЕ ЭМОДЗИ =================
+# ================= ЭМОДЗИ =================
 @dp.message(Command("dice"))
 async def cmd_dice(message: Message):
     await message.answer_dice(emoji="🎲")
@@ -325,11 +348,11 @@ async def cmd_bowling(message: Message):
 async def cmd_slot(message: Message):
     await message.answer_dice(emoji="🎰")
 
-# ================= КОМАНДА ДЛЯ АДМИНА: /ВОПРОСЫ =================
+# ================= /ВОПРОСЫ =================
 @dp.message(Command("вопросы"))
 async def cmd_questions(message: Message):
-    if message.from_user.id not in get_admins():
-        await message.answer("❌ Только для администраторов.")
+    if not is_mod(message.from_user):
+        await message.answer("❌ Только для модераторов (уровень 1+).")
         return
 
     if not QUESTIONS:
@@ -347,71 +370,89 @@ async def cmd_questions(message: Message):
 
     await message.answer(text, parse_mode="HTML")
 
-# ================= УПРАВЛЕНИЕ МОДЕРАТОРАМИ =================
+# ================= УПРАВЛЕНИЕ АДМИНАМИ =================
 @dp.message(Command("addmod"))
 async def cmd_addmod(message: Message):
-    if message.from_user.id != MAIN_ADMIN:
-        await message.answer("❌ Только главный админ может добавлять модераторов.")
+    if not can_add_mods(message.from_user):
+        await message.answer("❌ Только уровень 4+ может добавлять админов/модеров.")
         return
 
     parts = message.text.split(maxsplit=2)
     if len(parts) < 2:
-        await message.answer("Использование: /addmod <id> [тег]")
+        await message.answer("Использование: /addmod @username [уровень 1-5]")
         return
 
-    try:
-        mod_id = int(parts[1])
-        tag = parts[2] if len(parts) > 2 else ""
-        DATA["mods"][str(mod_id)] = tag
-        save_data(DATA)
-        await message.answer(f"✅ Модератор {mod_id} ({tag}) добавлен.")
-    except ValueError:
-        await message.answer("ID должен быть числом.")
+    username = parts[1].strip().lstrip("@").lower()
+    level = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 1
+
+    if level > 5:
+        await message.answer("❌ Максимальный уровень для назначения — 5.")
+        return
+
+    if get_level(message.from_user) <= level:
+        await message.answer("❌ Нельзя назначить уровень выше или равный своему.")
+        return
+
+    DATA["mods"][username] = level
+    save_data(DATA)
+    await message.answer(f"✅ @{username} назначен админом уровня {level}.")
 
 @dp.message(Command("delmod"))
 async def cmd_delmod(message: Message):
-    if message.from_user.id != MAIN_ADMIN:
-        await message.answer("❌ Только главный админ.")
+    if not can_add_mods(message.from_user):
+        await message.answer("❌ Только уровень 4+.")
         return
 
-    parts = message.text.split()
+    parts = message.text.split(maxsplit=1)
     if len(parts) < 2:
-        await message.answer("Использование: /delmod <id>")
+        await message.answer("Использование: /delmod @username")
         return
 
-    mod_id = parts[1]
-    if mod_id in DATA["mods"]:
-        del DATA["mods"][mod_id]
-        save_data(DATA)
-        await message.answer(f"✅ Модератор {mod_id} удалён.")
-    else:
-        await message.answer("Такого модератора нет.")
+    username = parts[1].strip().lstrip("@").lower()
+
+    if username not in [u.lower() for u in DATA["mods"]]:
+        await message.answer("Такого админа нет.")
+        return
+
+    # нельзя удалить того, кто выше/равен по уровню
+    target_lvl = DATA["mods"].get(username, 0)
+    if get_level(message.from_user) <= target_lvl:
+        await message.answer("❌ Нельзя удалить админа выше или равного по уровню.")
+        return
+
+    for u in list(DATA["mods"].keys()):
+        if u.lower() == username:
+            del DATA["mods"][u]
+            break
+
+    save_data(DATA)
+    await message.answer(f"✅ @{username} удалён из админов.")
 
 @dp.message(Command("mods"))
 async def cmd_mods(message: Message):
-    if message.from_user.id not in get_admins():
-        await message.answer("❌ Только для администраторов.")
+    if not is_mod(message.from_user):
+        await message.answer("❌ Только для модераторов.")
         return
 
     if not DATA["mods"]:
-        await message.answer("👮 Модераторов пока нет.")
+        await message.answer("👮 Админов/модеров пока нет.")
         return
 
-    text = "👮 <b>Список модераторов:</b>\n\n"
-    for mod_id, tag in DATA["mods"].items():
-        text += f"• <code>{mod_id}</code> — {tag}\n"
+    text = "👮 <b>Список админов/модеров:</b>\n\n"
+    for u, lvl in DATA["mods"].items():
+        text += f"• @{u} — уровень {lvl}\n"
     await message.answer(text, parse_mode="HTML")
 
-# ================= УПРАВЛЕНИЕ ПРАВИЛАМИ И ПРИВЕТСТВИЕМ =================
+# ================= ПРАВИЛА / ПРИВЕТСТВИЕ =================
 @dp.message(Command("setrules"))
 async def cmd_setrules(message: Message):
-    if message.from_user.id != MAIN_ADMIN:
-        await message.answer("❌ Только главный админ.")
+    if not can_edit_content(message.from_user):
+        await message.answer("❌ Только уровень 5+.")
         return
 
-    new_rules = message.text.replace("/setrules", "").strip()
+    new_rules = message.text.replace("/setrules", "", 1).strip()
     if not new_rules:
-        await message.answer("Использование: /setrules <текст правил>")
+        await message.answer("Использование: /setrules <текст>")
         return
 
     DATA["rules"] = new_rules
@@ -420,35 +461,67 @@ async def cmd_setrules(message: Message):
 
 @dp.message(Command("setwelcome"))
 async def cmd_setwelcome(message: Message):
-    if message.from_user.id != MAIN_ADMIN:
-        await message.answer("❌ Только главный админ.")
+    if not can_edit_content(message.from_user):
+        await message.answer("❌ Только уровень 5+.")
         return
 
-    new_welcome = message.text.replace("/setwelcome", "").strip()
+    new_welcome = message.text.replace("/setwelcome", "", 1).strip()
     if not new_welcome:
-        await message.answer("Использование: /setwelcome <текст приветствия>")
+        await message.answer("Использование: /setwelcome <текст>")
         return
 
     DATA["welcome"] = new_welcome
     save_data(DATA)
     await message.answer("✅ Приветствие обновлено.")
 
-@dp.message(Command("showrules"))
-async def cmd_showrules(message: Message):
-    if message.from_user.id not in get_admins():
+# ================= МУТЫ (помощник и выше) =================
+@dp.message(Command("mute"))
+async def cmd_mute(message: Message):
+    if not can_mute(message.from_user):
+        await message.answer("❌ Недостаточно прав.")
         return
-    await message.answer(DATA["rules"], parse_mode="HTML")
 
-@dp.message(Command("showwelcome"))
-async def cmd_showwelcome(message: Message):
-    if message.from_user.id not in get_admins():
+    if not message.reply_to_message:
+        await message.answer("⚠️ Ответь на сообщение пользователя, которого хочешь замутить.")
         return
-    await message.answer(DATA["welcome"], parse_mode="HTML")
 
-# ================= КНОПКА ОТВЕТИТЬ (АДМИН) =================
+    target = message.reply_to_message.from_user
+    try:
+        await bot.restrict_chat_member(
+            message.chat.id,
+            target.id,
+            permissions=ChatPermissions(can_send_messages=False)
+        )
+        await message.answer(f"🔇 @{target.username or target.first_name} замучен.")
+    except Exception as e:
+        await message.answer(f"❌ Ошибка: {e}")
+
+@dp.message(Command("unmute"))
+async def cmd_unmute(message: Message):
+    if not can_mute(message.from_user):
+        await message.answer("❌ Недостаточно прав.")
+        return
+
+    if not message.reply_to_message:
+        await message.answer("⚠️ Ответь на сообщение пользователя, которого хочешь размутить.")
+        return
+
+    target = message.reply_to_message.from_user
+    try:
+        await bot.restrict_chat_member(
+            message.chat.id,
+            target.id,
+            permissions=ChatPermissions(can_send_messages=True, can_send_media_messages=True,
+                                        can_send_other_messages=True, can_add_web_page_previews=True)
+        )
+        await message.answer(f"🔊 @{target.username or target.first_name} размучен.")
+    except Exception as e:
+        await message.answer(f"❌ Ошибка: {e}")
+
+# ================= КНОПКА ОТВЕТИТЬ =================
 @dp.callback_query(F.data.startswith("reply_"))
 async def cb_reply(callback: CallbackQuery):
-    if callback.from_user.id not in get_admins():
+    if not is_mod(callback.from_user):
         await callback.answer("Только для администраторов.", show_alert=True)
         return
 
@@ -461,7 +534,7 @@ async def cb_reply(callback: CallbackQuery):
     )
     await callback.answer()
 
-# ================= ПРИВЕТСТВИЕ НОВЫХ УЧАСТНИКОВ =================
+# ================= ПРИВЕТСТВИЕ НОВЫХ =================
 @dp.chat_member()
 async def on_new_member(event: ChatMemberUpdated):
     if event.new_chat_member.status == ChatMemberStatus.MEMBER:
@@ -475,26 +548,26 @@ async def on_new_member(event: ChatMemberUpdated):
 # ================= ТЕКСТ =================
 @dp.message(F.text)
 async def handle_text(message: Message):
-    # 1. Игнорируем сообщения от других ботов
+    # 1. Игнор других ботов
     if message.from_user and message.from_user.is_bot:
         return
 
-    # 2. Игнорируем чужие команды
+    # 2. Игнор чужих команд
     if message.text.startswith("/"):
         allowed = [
             "/start", "/help", "/versions", "/video", "/contacts",
             "/faq", "/rules", "/info", "/ping", "/вопросы",
             "/dice", "/dart", "/ball", "/football", "/bowling", "/slot",
             "/addmod", "/delmod", "/mods", "/setrules", "/setwelcome",
-            "/showrules", "/showwelcome"
+            "/mute", "/unmute"
         ]
         if not any(message.text.lower().startswith(cmd) for cmd in allowed):
             return
 
     user_id = message.from_user.id
 
-    # 3. Если админ сейчас отвечает пользователю — перехватываем сообщение
-    if user_id in pending_reply and user_id in get_admins():
+    # 3. Ответ админа пользователю
+    if user_id in pending_reply and is_mod(message.from_user):
         target_id = pending_reply.pop(user_id)
         try:
             await bot.send_message(
@@ -510,7 +583,7 @@ async def handle_text(message: Message):
             await message.answer(f"❌ Не удалось отправить: {e}")
         return
 
-    # 4. В группах отвечаем только на !, / или reply на наши сообщения
+    # 4. В группах — только на !, / или reply
     if message.chat.type != "private":
         if not (
             message.text.startswith("!")
@@ -526,7 +599,7 @@ async def handle_text(message: Message):
 
     text = message.text.lower()
 
-    # Быстрая команда !видео
+    # !видео
     if text.startswith("!видео") or text.startswith("!video"):
         await cmd_video(message)
         return
@@ -552,7 +625,7 @@ async def handle_text(message: Message):
             await message.answer(answer, parse_mode="HTML", disable_web_page_preview=True)
             return
 
-    # Всё остальное — только в личке пересылаем админам
+    # В личке — пересылка админам
     if message.chat.type == "private":
         QUESTIONS.append({
             "id": user_id,
@@ -566,23 +639,22 @@ async def handle_text(message: Message):
             f"👤 {message.from_user.first_name} (@{message.from_user.username})\n\n"
             f"{message.text}"
         )
+
+        # отправляем главному админу
         sent = False
-        for admin_id in get_admins():
-            try:
-                await bot.send_message(
-                    admin_id,
-                    question,
-                    reply_markup=reply_kb(user_id),
-                    parse_mode="HTML"
-                )
-                sent = True
-            except Exception:
-                pass
+        try:
+            await bot.send_message(
+                MAIN_ADMIN,
+                question,
+                reply_markup=reply_kb(user_id),
+                parse_mode="HTML"
+            )
+            sent = True
+        except Exception:
+            pass
 
         if sent:
-            await message.answer(
-                "📨 Вопрос отправлен администрации. Скоро ответят!"
-            )
+            await message.answer("📨 Вопрос отправлен администрации. Скоро ответят!")
         else:
             await message.answer(
                 "🤔 Не понял вопрос. Попробуй:\n"
