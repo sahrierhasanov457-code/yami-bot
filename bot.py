@@ -2,6 +2,7 @@ import asyncio
 import time
 import json
 import os
+import random
 from aiogram import Bot, Dispatcher, F, html
 from aiogram.filters import Command
 from aiogram.types import (
@@ -26,6 +27,7 @@ MANAGER = "https://t.me/TTBUBLIKI"
 DATA_FILE = "data.json"
 STATS_FILE = "stats.json"
 
+# ================= РАНГИ =================
 RANKS = {
     6: "👑 Владыка YAMI",
     5: "💎 Заместитель",
@@ -35,10 +37,21 @@ RANKS = {
     1: "🍀 Наблюдатель",
 }
 
+# ================= МЕМЫ =================
+MEMES = [
+    "https://i.imgur.com/example1.jpg",
+    "https://i.imgur.com/example2.jpg",
+    "https://i.imgur.com/example3.jpg",
+    "https://i.imgur.com/example4.jpg",
+    "https://i.imgur.com/example5.jpg",
+]
+
+# ================= 18+ =================
 AUTO_MUTE_18 = True
 MUTE_SECONDS = 86400
 BAD_WORDS = ["18+", "порно", "секс", "xxx", "nude", "эротика", "интим", "прон"]
 
+# ================= ФАЙЛЫ =================
 FILES = {
     "GL": {
         "32 APK": "https://t.me/pubgmobileapkobbofficial/28",
@@ -125,6 +138,7 @@ def save_data(data):
 
 DATA = load_data()
 
+# ================= СТАТИСТИКА =================
 def load_stats():
     if os.path.exists(STATS_FILE):
         try:
@@ -170,6 +184,7 @@ def top_by_period(period: str, limit: int = 10):
     result.sort(reverse=True)
     return result[:limit]
 
+# ================= УРОВНИ =================
 def get_mod_info(username: str):
     for u, info in DATA["mods"].items():
         if u.lower() == username.lower():
@@ -244,6 +259,7 @@ async def mute_user_24h(chat_id: int, user_id: int):
         print(f"MUTE ERROR: {e}")
         return False
 
+# ================= КЛАВИАТУРЫ =================
 def main_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📦 APK OBB", url=CHANNEL),
@@ -357,6 +373,7 @@ async def cmd_start(message: Message):
         "❓ Передавать вопросы администрации\n"
         "💡 Принимать предложения — /предложение\n"
         "🏆 Показывать топ по сообщениям — /топ день|неделя|месяц\n"
+        "😂 Отправлять мемы — /мем\n"
         "🚫 Автомуть 18+ — /автомуть вкл/выкл\n"
         "🎲 Кидать анимированные эмодзи — /dice, /dart, /ball\n\n"
         "Выбирай раздел ниже 👇",
@@ -379,6 +396,7 @@ async def cmd_help(message: Message):
         "📚 <b>Инструкции:</b> /video\n"
         "💡 <b>Предложение:</b> /предложение\n"
         "🏆 <b>Топ:</b> /топ день, /топ неделя, /топ месяц\n"
+        "😂 <b>Мемы:</b> /мем\n"
         "🚫 <b>Автомуть 18+:</b> /автомуть вкл/выкл\n"
         "📞 <b>Контакты:</b> /contacts\n"
         "📜 <b>Правила:</b> /rules\n"
@@ -440,6 +458,17 @@ async def cmd_info(message: Message):
 @dp.message(Command("ping", "пинг"))
 async def cmd_ping(message: Message):
     await message.answer("🏓 Pong! Бот работает.")
+
+@dp.message(Command("мем", "meme"))
+async def cmd_meme(message: Message):
+    if not MEMES:
+        await message.answer("😂 Мемов пока нет.")
+        return
+    meme = random.choice(MEMES)
+    try:
+        await message.answer_photo(meme, caption="😂 Мем")
+    except Exception:
+        await message.answer(f"😂 Мем: {meme}")
 
 @dp.message(Command("автомуть", "automute"))
 async def cmd_automute(message: Message):
@@ -1064,6 +1093,7 @@ async def handle_text(message: Message):
             "/кик", "/kick",
             "/предложение", "/идея", "/предложения", "/идеи",
             "/топ", "/top", "/автомуть", "/automute",
+            "/мем", "/meme",
             "/dice", "/dart", "/ball", "/football", "/bowling", "/slot"
         ]
         if not any(message.text.lower().startswith(cmd) for cmd in allowed):
@@ -1132,6 +1162,10 @@ async def handle_text(message: Message):
 
     if text.startswith("!видео") or text.startswith("!video"):
         await cmd_video(message)
+        return
+
+    if text.startswith("!мем") or text.startswith("!meme"):
+        await cmd_meme(message)
         return
 
     for alias, region in ALIASES.items():
