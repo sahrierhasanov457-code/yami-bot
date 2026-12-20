@@ -3,7 +3,6 @@ import time
 import json
 import os
 import re
-from datetime import datetime, timedelta
 from aiogram import Bot, Dispatcher, F, html
 from aiogram.filters import Command
 from aiogram.types import (
@@ -43,9 +42,9 @@ MUTE_SECONDS = 86400
 BAD_WORDS = ["18+", "порно", "секс", "xxx", "nude", "эротика", "интим", "прон"]
 
 # ================= ВАРНЫ / ССЫЛКИ =================
-WARN_AUTO_REMOVE_DAYS = 7          # через сколько дней варн снимается автоматически
-LINK_MUTE_SECONDS = 86400          # мут за ссылку = 24 часа
-LINK_FILTER_ENABLED = True         # фильтр ссылок вкл/выкл
+WARN_AUTO_REMOVE_DAYS = 7
+LINK_MUTE_SECONDS = 86400
+LINK_FILTER_ENABLED = True
 
 LINK_REGEX = re.compile(
     r"(https?://\S+|www\.\S+|t\.me/\S+|telegram\.me/\S+|"
@@ -177,7 +176,7 @@ STATS = load_stats()
 STATS.pop("yami_owner_fake", None)
 
 
-# ================= ВАРНЫ (новая структура) =================
+# ================= ВАРНЫ =================
 # WARNS = { user_id_str: [ {"reason": str, "time": unix, "mod": int, "mod_name": str}, ... ] }
 def load_warns():
     if os.path.exists(WARNS_FILE):
@@ -196,7 +195,7 @@ def save_warns(data):
 
 WARNS = load_warns()
 
-# миграция старого формата (int -> list)
+# миграция старого формата
 for _k, _v in list(WARNS.items()):
     if isinstance(_v, int):
         WARNS[_k] = [{"reason": "Спам/нарушение (старый варн)", "time": time.time(), "mod": 0, "mod_name": "Система"}] * _v
@@ -382,9 +381,8 @@ def get_user_warns(user_id: int):
     return WARNS.get(str(user_id), [])
 
 
-# ================= АВТОСНЯТИЕ ВАРНОВ (7 ДНЕЙ) =================
+# ================= АВТОСНЯТИЕ ВАРНОВ =================
 async def auto_remove_warns_task():
-    """Фоновая задача: каждые 10 минут проверяет и удаляет варны старше 7 дней."""
     while True:
         try:
             now = time.time()
@@ -403,7 +401,7 @@ async def auto_remove_warns_task():
                 print(f"[AUTO-WARN] Очищены просроченные варны.")
         except Exception as e:
             print(f"[AUTO-WARN] ERROR: {e}")
-        await asyncio.sleep(600)  # 10 минут
+        await asyncio.sleep(600)
 
 
 # ================= АНТИСПАМ =================
@@ -581,7 +579,8 @@ async def cmd_start(message: Message):
         "💡 Принимать предложения — /предложение\n"
         "🏆 Показывать топ — /топ день|неделя|месяц\n"
         "🚫 Автомуть 18+ — /автомуть вкл/выкл\n"
-        "⚠️ Варны — /warn /unwarn /warns\n"
+        "⚠️ Варны — /warn /unwarn /warns /варнлист\n"
+        "📖 Все команды — /команды\n"
         "🎲 Анимированные эмодзи — /dice, /dart, /ball\n"
         "▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n"
         "Выбирай раздел ниже 👇",
@@ -607,7 +606,8 @@ async def cmd_help(message: Message):
         "💡 <b>Предложение:</b> /предложение\n"
         "🏆 <b>Топ:</b> /топ день, /топ неделя, /топ месяц\n"
         "🚫 <b>Автомуть 18+:</b> /автомуть вкл/выкл\n"
-        "⚠️ <b>Варны:</b> /warn, /unwarn, /warns, /clearwarns\n"
+        "⚠️ <b>Варны:</b> /warn, /unwarn, /warns, /варнлист, /clearwarns\n"
+        "📖 <b>Все команды:</b> /команды\n"
         "📞 <b>Контакты:</b> /contacts\n"
         "📜 <b>Правила:</b> /rules\n"
         "🎲 <b>Эмодзи:</b> /dice, /dart, /ball, /football, /bowling, /slot\n"
@@ -616,6 +616,106 @@ async def cmd_help(message: Message):
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
+
+
+@dp.message(Command("команды", "commands", "cmd"))
+async def cmd_commands(message: Message):
+    lvl = get_level(message.from_user)
+
+    text = (
+        "📖 <b>Все команды бота</b>\n"
+        "▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n"
+        "🌐 <b>Общие (все пользователи):</b>\n"
+        "• /start — запуск бота\n"
+        "• /help — помощь\n"
+        "• /команды — список команд\n"
+        "• /versions — список версий APK/OBB\n"
+        "• /video — видео-инструкции\n"
+        "• /contacts — контакты\n"
+        "• /faq — частые вопросы\n"
+        "• /rules — правила чата\n"
+        "• /info — о боте\n"
+        "• /ping — проверка работы\n"
+        "• /топ [день|неделя|месяц] — топ по сообщениям\n"
+        "• /предложение — отправить идею\n"
+        "• /warns — посмотреть свои варны\n"
+        "• /dice /dart /ball /football /bowling /slot — эмодзи-игры\n"
+        "▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n"
+        "📦 <b>Быстрый поиск файлов:</b>\n"
+        "• <code>!гл</code> — глобальная\n"
+        "• <code>!вн</code> — Вьетнам\n"
+        "• <code>!кр</code> — Корея\n"
+        "• <code>!лайт</code> — лайт\n"
+        "• <code>!тв</code> — Тайвань\n"
+        "• <code>!видео</code> — видео\n"
+    )
+
+    if lvl >= 1:
+        text += (
+            "\n▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n"
+            "🍀 <b>Уровень 1+ (Наблюдатель):</b>\n"
+            "• /вопросы — последние вопросы\n"
+            "• /предложения — последние идеи\n"
+            "• /mods — список админов\n"
+            "• /антиспам вкл/выкл — антиспам\n"
+            "• /автомуть вкл/выкл — автомут 18+\n"
+        )
+
+    if lvl >= 2:
+        text += (
+            "\n▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n"
+            "🌟 <b>Уровень 2+ (Помощник):</b>\n"
+            "• /warn @user причина — выдать варн\n"
+            "• /unwarn @user — снять 1 варн\n"
+            "• /варнлист @user — все варны юзера\n"
+            "• /warns @user — варны (алиас)\n"
+            "• /mute @user — мут 24ч\n"
+            "• /unmute @user — размут\n"
+        )
+
+    if lvl >= 3:
+        text += (
+            "\n▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n"
+            "⚡ <b>Уровень 3+ (Модератор):</b>\n"
+            "• /бан @user — забанить\n"
+            "• /разбан @user — разбанить\n"
+            "• /кик @user — кикнуть\n"
+        )
+
+    if lvl >= 4:
+        text += (
+            "\n▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n"
+            "🔥 <b>Уровень 4+ (Старший модератор):</b>\n"
+            "• /addmod @user [1-5] [Имя] — добавить админа\n"
+            "• /delmod @user — удалить админа\n"
+            "• /хелпер @user — назначить помощником\n"
+            "• /модератор @user — назначить модером\n"
+            "• /старший @user — назначить старшим\n"
+            "• /clearwarns @user — снять все варны\n"
+        )
+
+    if lvl >= 5:
+        text += (
+            "\n▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n"
+            "💎 <b>Уровень 5+ (Заместитель):</b>\n"
+            "• /заместитель @user — назначить замом (только владелец)\n"
+            "• /setrules &lt;текст&gt; — изменить правила\n"
+            "• /setwelcome &lt;текст&gt; — изменить приветствие\n"
+        )
+
+    if lvl >= 6:
+        text += (
+            "\n▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n"
+            "👑 <b>Уровень 6 (Владыка YAMI):</b>\n"
+            "• Все команды доступны\n"
+        )
+
+    text += (
+        "\n▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n"
+        f"🎯 <b>Твой уровень:</b> {RANKS.get(lvl, 'Пользователь')} (ур. {lvl})"
+    )
+
+    await message.answer(text, parse_mode="HTML")
 
 
 @dp.message(Command("versions", "версии"))
@@ -1190,8 +1290,9 @@ async def cmd_clearwarns(message: Message):
         await message.answer(f"❌ У {html.quote(str(target_name))} нет варнов.", parse_mode="HTML")
 
 
-@dp.message(Command("warns", "варны"))
+@dp.message(Command("warns", "варны", "варнлист", "warnlist"))
 async def cmd_warns_list(message: Message):
+    # /варнлист работает так же, как /warns — смотрит варны выбранного юзера
     target_id, target_name, _ = await _resolve_target(message, allow_self=True)
     if target_id is None:
         return
@@ -1204,7 +1305,12 @@ async def cmd_warns_list(message: Message):
     text = f"📋 <b>Варны {html.quote(str(target_name))}:</b>\n▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n"
     for i, w in enumerate(warns, 1):
         t = time.strftime("%d.%m.%Y %H:%M", time.localtime(w["time"]))
-        text += f"{i}. {t} — {html.quote(w.get('reason', '—'))}\n"
+        mod_name = w.get("mod_name") or f"ID {w.get('mod', '—')}"
+        text += (
+            f"<b>{i}.</b> {t}\n"
+            f"   📝 {html.quote(w.get('reason', '—'))}\n"
+            f"   👮 Модератор: {html.quote(str(mod_name))}\n"
+        )
 
     await message.answer(text, parse_mode="HTML")
 
@@ -1390,6 +1496,7 @@ async def handle_text(message: Message):
             "/video", "/видео", "/contacts", "/контакты",
             "/faq", "/частые", "/rules", "/правила",
             "/info", "/инфо", "/ping", "/пинг",
+            "/команды", "/commands", "/cmd",
             "/вопросы", "/вопрос", "/addmod", "/добавить",
             "/заместитель", "/zam", "/старший", "/star",
             "/модератор", "/moder", "/хелпер", "/helper",
@@ -1403,6 +1510,7 @@ async def handle_text(message: Message):
             "/антиспам", "/antispam",
             "/warn", "/варн", "/unwarn", "/снятьварн", "/унварн",
             "/clearwarns", "/очиститьварны", "/warns", "/варны",
+            "/варнлист", "/warnlist",
             "/dice", "/dart", "/ball", "/football", "/bowling", "/slot"
         ]
         if not any(message.text.lower().startswith(cmd) for cmd in allowed):
@@ -1418,7 +1526,7 @@ async def handle_text(message: Message):
         if await handle_spam(message):
             return
 
-    # --- ФИЛЬТР ССЫЛОК (мут 24ч + удаление) ---
+    # --- ФИЛЬТР ССЫЛОК ---
     if message.chat.type != "private" and LINK_FILTER_ENABLED and not is_mod(message.from_user):
         text_to_check = (message.text or "") + " " + (message.caption or "")
         if has_link(text_to_check):
