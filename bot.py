@@ -4,6 +4,8 @@ import json
 import os
 import re
 import random
+import io
+from datetime import datetime
 from aiogram import Bot, Dispatcher, F, html
 from aiogram.filters import Command
 from aiogram.types import (
@@ -11,6 +13,10 @@ from aiogram.types import (
     ChatPermissions, ChatMemberUpdated, BufferedInputFile
 )
 from aiogram.enums import ChatMemberStatus
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 
 # ================= НАСТРОЙКИ =================
 BOT_TOKEN = "9133950532:AAGVc3g2DtqdAUIwuTBWrEWHGaFk7rLLfEo"
@@ -94,14 +100,6 @@ XP_PER_MESSAGE = 5
 XP_LEVEL_BASE = 100
 XP_LEVEL_MULTIPLIER = 1.5
 MAX_LEVEL = 100
-
-# Роли за уровни (название роли: уровень)
-AUTO_ROLES = {
-    "Новичок": 5,
-    "Активный": 15,
-    "Ветеран": 30,
-    "Легенда": 50,
-}
 
 FILES = {
     "GL": {
@@ -258,6 +256,25 @@ def find_id_by_username(username: str):
     return None
 
 
+def is_bad_content(text: str) -> bool:
+    if not text: return False
+    low = text.lower()
+    return any(word in low for word in BAD_WORDS)
+
+
+def has_link(text: str) -> bool:
+    if not text: return False
+    return bool(LINK_REGEX.search(text))
+
+
+def is_caps(text: str) -> bool:
+    if not text or len(text) < 8: return False
+    letters = [c for c in text if c.isalpha()]
+    if len(letters) < 6: return False
+    caps = sum(1 for c in letters if c.isupper())
+    return caps / len(letters) > 0.7
+
+
 # ================= FORCE SUB =================
 async def check_subscriptions(user_id: int) -> list:
     if user_id == MAIN_ADMIN:
@@ -324,7 +341,7 @@ async def on_join_request(event):
             pass
 
 
-# ================= XP / УРОВНИ =================
+# ================= XP =================
 def get_xp(user_id: int) -> int:
     return XP.get(str(user_id), 0)
 
@@ -349,7 +366,6 @@ def get_level_xp(user_id: int) -> int:
 
 
 def get_level_progress(user_id: int) -> tuple:
-    """Возвращает (уровень, текущий_xp, нужный_xp, прогресс_%)"""
     xp = get_xp(user_id)
     lvl = 1
     need = XP_LEVEL_BASE
@@ -385,13 +401,11 @@ ACHIEVEMENT_LIST = {
 
 
 def check_achievements(user_id: int) -> list:
-    """Проверяет и выдаёт новые достижения. Возвращает список новых."""
     uid = str(user_id)
     if uid not in ACHIEVEMENTS:
         ACHIEVEMENTS[uid] = []
     earned = ACHIEVEMENTS[uid]
     new_ones = []
-
     stat = STATS.get(uid, {})
     total = len(stat.get("messages", []))
     lvl = get_level_xp(user_id)
@@ -440,12 +454,7 @@ def add_badge(user_id: int, badge: str, mod_id: int, mod_name: str):
     BADGES.setdefault(uid, [])
     if any(b["badge"] == badge for b in BADGES[uid]):
         return False
-    BADGES[uid].append({
-        "badge": badge,
-        "time": time.time(),
-        "mod": mod_id,
-        "mod_name": mod_name,
-    })
+    BADGES[uid].append({"badge": badge, "time": time.time(), "mod": mod_id, "mod_name": mod_name})
     save_badges()
     return True
 
@@ -490,14 +499,13 @@ def get_profile(user_id: int):
     return PROFILES[uid]
 
 
-def update_profile_activity(user_id: int, username: str = "", name: str = "", photo_id: str = None):
+def update_profile_activity(user_id: int, username: str = "", name: str = ""):
     uid = str(user_id)
     if uid not in PROFILES:
         get_profile(user_id)
     PROFILES[uid]["last_active"] = time.time()
     if username: PROFILES[uid]["username"] = username
     if name: PROFILES[uid]["name"] = name
-    if photo_id: PROFILES[uid]["photo_id"] = photo_id
     save_profiles()
 
 
@@ -512,9 +520,7 @@ def record_message(user):
         STATS[uid]["messages"] = STATS[uid]["messages"][-5000:]
     save_stats()
     update_profile_activity(user.id, user.username or "", user.first_name or "")
-    # XP
     add_xp(user.id, XP_PER_MESSAGE)
-    # Достижения
     new_ach = check_achievements(user.id)
     return new_ach
 
@@ -540,24 +546,65 @@ def top_by_period(period: str, limit: int = 10, vip_only: bool = False):
     return result[:limit]
 
 
-def build_activity_chart(user_id: int) -> str:
+# ================= ГРАФИК-КАРТИНКА =================
+def generate_activity_graph(user_id: int, days: int = 60) -> io.BytesIO:
     stat = STATS.get(str(user_id), {})
     msgs = stat.get("messages", [])
     now = time.time()
+
     by_day = {}
     for t in msgs:
-        day = time.strftime("%Y-%m-%d", time.localtime(t))
-        by_day[day] = by_day.get(day, 0) + 1
-    last_days = []
-    for i in range(6, -1, -1):
+        day_key = time.strftime("%Y-%m-%d", time.localtime(t))
+        by_day[day_key] = by_day.get(day_key, 0) + 1
+
+    dates = []
+    values = []
+    for i in range(days - 1, -1, -1):
         d = time.strftime("%Y-%m-%d", time.localtime(now - i * 86400))
-        last_days.append((d, by_day.get(d, 0)))
-    max_val = max((c for _, c in last_days), default=1) or 1
-    lines = []
-    for d, c in last_days:
-        bar = "█" * min(10, int(c / max_val * 10)) if c > 0 else "·"
-        lines.append(f"{d[5:]} {bar:<10} {c}")
-    return "\n".join(lines)
+        dates.append(datetime.strptime(d, "%Y-%m-%d"))
+        values.append(by_day.get(d, 0))
+
+    fig, ax = plt.subplots(figsize=(8, 3.5), dpi=120)
+    fig.patch.set_facecolor("white")
+    ax.set_facecolor("white")
+
+    colors = []
+    max_val = max(values) if values else 1
+    for v in values:
+        if v == 0:
+            colors.append("#dcdcdc")
+        elif v >= max_val * 0.7:
+            colors.append("#f44336")
+        elif v >= max_val * 0.4:
+            colors.append("#ffc107")
+        else:
+            colors.append("#c5e05a")
+
+    ax.bar(range(len(values)), values, color=colors, width=0.8)
+
+    ax.set_title("Статистика активности", fontsize=11, color="#555555", pad=10)
+    ax.spines['top'].set_visible(False)
+    ax.spines['left'].set_visible(False)
+    ax.spines['right'].set_color("#cccccc")
+    ax.spines['bottom'].set_color("#cccccc")
+    ax.tick_params(colors="#888888", labelsize=7)
+    ax.yaxis.tick_right()
+    ax.set_ylabel("Сообщения", fontsize=7, color="#888888")
+    ax.grid(axis="y", color="#eeeeee", linestyle="-", linewidth=0.5)
+    ax.set_axisbelow(True)
+
+    step = max(1, len(dates) // 8)
+    xticks = list(range(0, len(dates), step))
+    xlabels = [dates[i].strftime("%d.%m") for i in xticks]
+    ax.set_xticks(xticks)
+    ax.set_xticklabels(xlabels, fontsize=7, color="#888888")
+
+    plt.tight_layout()
+    buf = io.BytesIO()
+    plt.savefig(buf, format="png", bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+    buf.seek(0)
+    return buf
 
 
 # ================= VIP =================
@@ -853,26 +900,6 @@ async def check_auto_vip(user, chat_id: int = None):
             parse_mode="HTML"
         )
     except Exception: pass
-
-
-# ================= АВТО-РОЛИ =================
-async def give_auto_roles(chat_id: int, user_id: int, member: ChatMemberUpdated = None):
-    """Выдаёт роли по уровню активности."""
-    lvl = get_level_xp(user_id)
-    try:
-        member = await bot.get_chat_member(chat_id, user_id)
-        current_roles = set()
-        for role in member.roles if hasattr(member, 'roles') else []:
-            current_roles.add(role.name)
-    except Exception:
-        return
-    for role_name, need_lvl in AUTO_ROLES.items():
-        if lvl >= need_lvl and role_name not in current_roles:
-            try:
-                await bot.promote_chat_member(chat_id, user_id, can_send_messages=True) if False else None
-                role = discord_utils_get_role if False else None
-            except Exception:
-                pass
 
 
 async def handle_spam(message: Message) -> bool:
@@ -1283,12 +1310,10 @@ async def cmd_compare(message: Message):
         )
         return
 
-    # определяем двух пользователей
     user1_id = user2_id = None
     user1_name = user2_name = None
 
     if message.reply_to_message:
-        # reply — один из двух
         target = message.reply_to_message.from_user
         user2_id = target.id
         user2_name = target.first_name
@@ -1321,10 +1346,7 @@ async def cmd_compare(message: Message):
         xp = get_xp(uid)
         warns = len(WARNS.get(str(uid), []))
         ach = len(ACHIEVEMENTS.get(str(uid), []))
-        return {
-            "msgs": total, "lvl": lvl, "rep": rep, "xp": xp,
-            "warns": warns, "ach": ach, "vip": is_vip(uid)
-        }
+        return {"msgs": total, "lvl": lvl, "rep": rep, "xp": xp, "warns": warns, "ach": ach, "vip": is_vip(uid)}
 
     s1 = get_stats(user1_id)
     s2 = get_stats(user2_id)
@@ -1351,7 +1373,7 @@ async def cmd_compare(message: Message):
     await message.answer(text, parse_mode="HTML")
 
 
-# ================= ПРОФИЛЬ =================
+# ================= ПРОФИЛЬ (КАРТОЧКА С ГРАФИКОМ) =================
 @dp.message(Command("profile", "ктоя", "профиль"))
 async def cmd_profile(message: Message):
     if message.chat.type == "channel":
@@ -1365,69 +1387,56 @@ async def cmd_profile(message: Message):
     msgs_today = sum(1 for t in msgs if now - t <= 86400)
     msgs_week = sum(1 for t in msgs if now - t <= 7 * 86400)
     msgs_month = sum(1 for t in msgs if now - t <= 30 * 86400)
-    lvl = 0
-    if target.id == MAIN_ADMIN: lvl = 6
+
+    first_seen = prof.get("first_seen", now)
+    first_str = time.strftime("%d.%m.%Y", time.localtime(first_seen))
+    days_in_chat = max(1, int((now - first_seen) / 86400))
+    years_in = days_in_chat // 365
+    months_in = (days_in_chat % 365) // 30
+
+    lvl_xp, cur, need, pct = get_level_progress(target.id)
+    rep = prof.get("reputation", 0)
+    vip = get_vip(target.id)
+    lvl_mod = 0
+    if target.id == MAIN_ADMIN: lvl_mod = 6
     elif target.username:
         mi = get_mod_info(target.username)
-        if mi: lvl = int(mi.get("level", 0))
-    rank = RANKS.get(lvl, "👤 Пользователь")
-    rep = prof.get("reputation", 0)
-    first_seen = prof.get("first_seen", now)
-    first_str = time.strftime("%d.%m.%Y %H:%M", time.localtime(first_seen))
-    last_active = prof.get("last_active", now)
-    diff = now - last_active
-    if diff < 60: last_str = "только что"
-    elif diff < 3600: last_str = f"{int(diff // 60)} мин. назад"
-    elif diff < 86400: last_str = f"{int(diff // 3600)} ч. назад"
-    else: last_str = f"{int(diff // 86400)} дн. назад"
-    vip = get_vip(target.id)
+        if mi: lvl_mod = int(mi.get("level", 0))
+    rank = RANKS.get(lvl_mod, "👤 Пользователь")
+
+    try:
+        graph_buf = generate_activity_graph(target.id, days=60)
+        graph_file = BufferedInputFile(graph_buf.read(), filename=f"graph_{target.id}.png")
+    except Exception as e:
+        print(f"GRAPH ERROR: {e}")
+        graph_file = None
+
     vip_line = ""
     if vip:
         info = get_vip_level_info(vip)
-        vip_line = f"\n{info['emoji']} <b>VIP {info['name']}</b>"
-    chart = build_activity_chart(target.id)
-    lvl_xp, cur, need, pct = get_level_progress(target.id)
-    bar = format_xp_bar(pct)
+        vip_line = f"\n{info['emoji']} VIP: <b>{info['name']}</b>"
 
-    text = (
-        f"📊 <b>Профиль</b>\n\n"
-        f"👤 <b>{html.quote(target.first_name)}</b>\n"
-        f"📛 @{html.quote(target.username or '—')} • 🆔 <code>{target.id}</code>\n\n"
-        f"🎖 <b>Статус:</b> {rank}{vip_line}\n"
-        f"⭐ <b>Репутация:</b> {rep} • 💬 <b>Сообщений:</b> {total_msgs}\n"
-        f"📊 <b>Уровень:</b> {lvl_xp}/{MAX_LEVEL} ({cur}/{need}) `{bar}`\n\n"
-        f"📅 <b>Активность:</b>\n"
-        f"🆕 Первое появление: {first_str}\n"
-        f"🕐 Последний актив: {last_str}\n"
-        f"📊 День: {msgs_today} • 📆 Неделя: {msgs_week} • 🗓 Месяц: {msgs_month}\n\n"
-        f"📈 <b>График за 7 дней:</b>\n"
-        f"<code>{chart}</code>"
+    caption = (
+        f"<b>Это {html.quote(target.first_name)}</b>\n"
+        f"🕐 В чате с: {first_str}\n"
+        f"🎖 Статус: {rank}{vip_line}\n"
+        f"📊 Активность (день|нед|мес|всего): <b>{msgs_today} | {msgs_week} | {msgs_month} | {total_msgs}</b>\n"
+        f"⭐ Звёздность: [{lvl_xp}] Уровень ({get_xp(target.id)} XP)\n"
+        f"🏠 В чате: {years_in} г. {months_in} мес. ({days_in_chat} дн.)\n\n"
+        f"<i>• описание раздела «анкета» •</i>"
     )
+
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📖 Описание", callback_data=f"prof_desc_{target.id}"),
          InlineKeyboardButton(text="🏆 Награды", callback_data=f"prof_rewards_{target.id}")],
-        [InlineKeyboardButton(text="👥 Кружки", callback_data=f"prof_circles_{target.id}"),
-         InlineKeyboardButton(text="📌 Закладки", callback_data=f"prof_bookmarks_{target.id}")],
         [InlineKeyboardButton(text="🏆 Достижения", callback_data=f"prof_ach_{target.id}"),
          InlineKeyboardButton(text="🏅 Бейджи", callback_data=f"prof_badges_{target.id}")],
     ])
 
-    # Пытаемся получить аватарку
-    try:
-        photos = await bot.get_user_profile_photos(target.id, limit=1)
-        if photos.total_count > 0:
-            photo_id = photos.photos[0][0].file_id
-            await message.answer_photo(
-                photo_id,
-                caption=text,
-                parse_mode="HTML",
-                reply_markup=kb
-            )
-            return
-    except Exception:
-        pass
-
-    await message.answer(text, parse_mode="HTML", reply_markup=kb)
+    if graph_file:
+        await message.answer_photo(graph_file, caption=caption, parse_mode="HTML", reply_markup=kb)
+    else:
+        await message.answer(caption, parse_mode="HTML", reply_markup=kb)
 
 
 @dp.callback_query(F.data.startswith("prof_"))
@@ -1451,26 +1460,6 @@ async def cb_profile_buttons(callback: CallbackQuery):
         rewards = get_rewards(target_id)
         text = "🏆 <b>Награды</b>\n\n"
         text += "📭 Пока нет наград. Активничай!" if not rewards else "\n".join(f"{e} {n}" for e, n in rewards)
-        await callback.message.answer(text, parse_mode="HTML")
-    elif action == "circles":
-        await callback.answer()
-        my = [name for name, c in CIRCLES.items() if target_id in c.get("members", [])]
-        text = "👥 <b>Кружки</b>\n\n"
-        if not my: text += "📭 Пока не состоит в кружках.\n"
-        else:
-            for name in my: text += f"• <b>{html.quote(name)}</b> — {len(CIRCLES[name]['members'])} участн.\n"
-        text += "\n📌 Создать: /circle создать название"
-        await callback.message.answer(text, parse_mode="HTML")
-    elif action == "bookmarks":
-        await callback.answer()
-        bms = BOOKMARKS.get(str(target_id), [])
-        text = "📌 <b>Закладки</b>\n\n"
-        if not bms: text += "📭 Закладок пока нет.\n"
-        else:
-            for i, b in enumerate(bms[-10:], 1):
-                t = time.strftime("%d.%m.%Y", time.localtime(b["time"]))
-                text += f"{i}. {t} — {html.quote(b['text'])}\n"
-        text += "\n🔖 Добавить: /bookmark текст"
         await callback.message.answer(text, parse_mode="HTML")
     elif action == "ach":
         await callback.answer()
@@ -2493,7 +2482,6 @@ async def handle_text(message: Message):
     if message.chat.type != "private":
         new_ach = record_message(message.from_user)
         await check_auto_vip(message.from_user, message.chat.id)
-        # Уведомление о новых достижениях
         if new_ach:
             for code in new_ach:
                 info = ACHIEVEMENT_LIST.get(code)
