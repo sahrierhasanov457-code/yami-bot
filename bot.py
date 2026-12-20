@@ -8,9 +8,9 @@ from aiogram.types import (
 
 # ================= НАСТРОЙКИ =================
 BOT_TOKEN = "9133950532:AAEJhUsYSTJMHBNoQhgkftKc-fQNFodf3SI"
-BOT_USERNAME =[6651162202]
+BOT_USERNAME = "YamiHelperRuBot"
 
-# ID админов/модераторов (узнать через @userinfobot)
+# ID админов (твой ID)
 ADMINS = [6651162202]
 
 CHANNEL = "https://t.me/pubgmobileapkobbofficial"
@@ -301,8 +301,7 @@ async def handle_text(message: Message):
 
         if sent:
             await message.answer(
-                "📨 Вопрос отправлен администрации. Скоро ответят!",
-                reply_markup=main_menu()
+                "📨 Вопрос отправлен администрации. Скоро ответят!"
             )
         else:
             await message.answer(
@@ -310,7 +309,6 @@ async def handle_text(message: Message):
                 "• <code>!гл</code>, <code>!вн</code>, <code>!кр</code>\n"
                 "• /versions\n"
                 "• /help",
-                reply_markup=main_menu(),
                 parse_mode="HTML"
             )
 
