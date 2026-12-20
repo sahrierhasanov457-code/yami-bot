@@ -932,16 +932,51 @@ async def cmd_commands(message: Message):
     await message.answer(text, parse_mode="HTML")
 
 
-# ================= XP / ДОСТИЖЕНИЯ / БЕЙДЖИ =================
+# ================= XP С АНИМАЦИЕЙ =================
 @dp.message(Command("xp", "уровень", "lvl"))
 async def cmd_xp(message: Message):
     if message.chat.type == "channel": return
     target = message.reply_to_message.from_user if message.reply_to_message else message.from_user
     lvl, cur, need, pct = get_level_progress(target.id)
-    xp = get_xp(target.id); bar = format_xp_bar(pct)
-    await message.answer(f"📊 <b>XP и уровень</b>\n\n👤 <b>{html.quote(target.first_name)}</b>\n\n🎯 <b>Уровень:</b> {lvl}/{MAX_LEVEL}\n📈 <b>XP:</b> {xp}\n📊 <b>Прогресс:</b> {cur}/{need} ({pct}%)\n`{bar}`\n\n💬 <b>За сообщение:</b> +{XP_PER_MESSAGE} XP", parse_mode="HTML")
+    xp = get_xp(target.id)
+
+    # Первое сообщение — 0%
+    try:
+        msg = await message.answer(
+            f"📊 <b>XP и уровень</b>\n\n"
+            f"👤 <b>{html.quote(target.first_name)}</b>\n\n"
+            f"🎯 <b>Уровень:</b> {lvl}/{MAX_LEVEL}\n"
+            f"📈 <b>XP:</b> {xp}\n"
+            f"📊 <b>Прогресс:</b> {cur}/{need} (0%)\n"
+            f"`{format_xp_bar(0)}`\n\n"
+            f"💬 <b>За сообщение:</b> +{XP_PER_MESSAGE} XP",
+            parse_mode="HTML"
+        )
+    except Exception:
+        return
+
+    # Анимация: 5 кадров с шагом 0.3 сек
+    steps = 5
+    for i in range(1, steps + 1):
+        await asyncio.sleep(0.3)
+        cur_pct = int(pct * i / steps)
+        bar = format_xp_bar(cur_pct)
+        try:
+            await msg.edit_text(
+                f"📊 <b>XP и уровень</b>\n\n"
+                f"👤 <b>{html.quote(target.first_name)}</b>\n\n"
+                f"🎯 <b>Уровень:</b> {lvl}/{MAX_LEVEL}\n"
+                f"📈 <b>XP:</b> {xp}\n"
+                f"📊 <b>Прогресс:</b> {cur}/{need} ({cur_pct}%)\n"
+                f"`{bar}`\n\n"
+                f"💬 <b>За сообщение:</b> +{XP_PER_MESSAGE} XP",
+                parse_mode="HTML"
+            )
+        except Exception:
+            break
 
 
+# ================= ДОСТИЖЕНИЯ / БЕЙДЖИ =================
 @dp.message(Command("achievements", "ачивки", "достижения"))
 async def cmd_achievements(message: Message):
     if message.chat.type == "channel": return
