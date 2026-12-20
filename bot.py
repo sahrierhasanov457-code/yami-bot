@@ -24,6 +24,15 @@ PRIVATE_SOFT = "https://t.me/+ccZ9dbiyxl40NWFi"
 OWNER = "https://t.me/yami_owner"
 MANAGER = "https://t.me/TTBUBLIKI"
 
+# ================= FORCE SUB =================
+FORCE_CHANNELS = [
+    # ("@канал1", "https://t.me/канал1"),
+    # ("@канал2", "https://t.me/канал2"),
+]
+PRIVATE_CHANNEL_ID = 0
+PRIVATE_CHANNEL_LINK = ""
+# ==============================================
+
 DATA_FILE = "data.json"
 STATS_FILE = "stats.json"
 WARNS_FILE = "warns.json"
@@ -193,6 +202,67 @@ def save_bookmarks(): save_json(BOOKMARKS_FILE, BOOKMARKS)
 def save_warns(): save_json(WARNS_FILE, WARNS)
 
 
+# ================= FORCE SUB =================
+async def check_subscriptions(user_id: int) -> list:
+    not_subbed = []
+    for username, url in FORCE_CHANNELS:
+        try:
+            member = await bot.get_chat_member(username, user_id)
+            if member.status not in ("member", "administrator", "creator"):
+                not_subbed.append((username, url))
+        except Exception:
+            not_subbed.append((username, url))
+    return not_subbed
+
+
+def sub_keyboard(not_subbed):
+    kb = []
+    for username, url in not_subbed:
+        kb.append([InlineKeyboardButton(text=f"📢 Подписаться на {username}", url=url)])
+    kb.append([InlineKeyboardButton(text="✅ Проверить", callback_data="check_sub")])
+    return InlineKeyboardMarkup(inline_keyboard=kb)
+
+
+@dp.callback_query(F.data == "check_sub")
+async def cb_check_sub(callback: CallbackQuery):
+    not_subbed = await check_subscriptions(callback.from_user.id)
+    if not_subbed:
+        await callback.answer("❌ Ты ещё не подписан на все каналы", show_alert=True)
+        await callback.message.edit_reply_markup(reply_markup=sub_keyboard(not_subbed))
+        return
+    await callback.answer("✅ Подписка подтверждена!")
+    text = "🎉 <b>Добро пожаловать!</b>"
+    if PRIVATE_CHANNEL_LINK:
+        text += f"\n\nСсылка на приватный канал:\n{PRIVATE_CHANNEL_LINK}"
+    await callback.message.answer(text, parse_mode="HTML")
+
+
+@dp.chat_join_request()
+async def on_join_request(event):
+    user_id = event.from_user.id
+    not_subbed = await check_subscriptions(user_id)
+    if not not_subbed:
+        try:
+            await bot.approve_chat_join_request(event.chat.id, user_id)
+            try:
+                await bot.send_message(user_id, "✅ Заявка одобрена! Добро пожаловать в канал.")
+            except Exception:
+                pass
+        except Exception:
+            pass
+    else:
+        try:
+            await bot.send_message(
+                user_id,
+                "🔒 <b>Для одобрения заявки подпишись на каналы:</b>",
+                reply_markup=sub_keyboard(not_subbed),
+                parse_mode="HTML"
+            )
+        except Exception:
+            pass
+
+
+# ================= ПРОФИЛЬ / АКТИВНОСТЬ =================
 def get_profile(user_id: int):
     uid = str(user_id)
     if uid not in PROFILES:
@@ -264,6 +334,7 @@ def build_activity_chart(user_id: int) -> str:
     return "\n".join(lines)
 
 
+# ================= VIP =================
 def get_vip(user_id: int):
     vip = VIP.get(str(user_id))
     if not vip: return None
@@ -427,6 +498,7 @@ def add_bookmark(user_id: int, text: str):
     save_bookmarks()
 
 
+# ================= ПРАВА =================
 def get_mod_info(username: str):
     for u, info in DATA["mods"].items():
         if u.lower() == username.lower(): return info
@@ -477,6 +549,7 @@ def is_caps(text: str) -> bool:
     return caps / len(letters) > 0.7
 
 
+# ================= ВАРНЫ =================
 def add_warn(user_id: int, reason: str, mod_id: int, mod_name: str):
     uid = str(user_id)
     WARNS.setdefault(uid, [])
@@ -507,6 +580,7 @@ def get_user_warns(user_id: int):
     return WARNS.get(str(user_id), [])
 
 
+# ================= МУТ =================
 async def mute_user(chat_id: int, user_id: int, seconds: int):
     try:
         await bot.restrict_chat_member(
@@ -539,6 +613,7 @@ async def mute_user_24h(chat_id: int, user_id: int):
     return await mute_user(chat_id, user_id, MUTE_SECONDS)
 
 
+# ================= АВТОЗАДАЧИ =================
 async def auto_remove_warns_task():
     while True:
         try:
@@ -627,6 +702,7 @@ async def handle_spam(message: Message) -> bool:
     return False
 
 
+# ================= МЕНЮ =================
 def main_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📦 APK OBB", url=CHANNEL), InlineKeyboardButton(text="💬 Чатик", url=CHAT)],
@@ -742,8 +818,18 @@ FAQ = {
 }
 
 
+# ================= СТАРТ =================
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
+    not_subbed = await check_subscriptions(message.from_user.id)
+    if not_subbed:
+        await message.answer(
+            "🔒 <b>Для доступа нужно подписаться на каналы:</b>",
+            reply_markup=sub_keyboard(not_subbed),
+            parse_mode="HTML"
+        )
+        return
+
     vip = get_vip(message.from_user.id)
     vip_line = ""
     if vip:
@@ -789,6 +875,7 @@ async def cmd_help(message: Message):
         f"👥 <b>Кружки:</b> /circle\n"
         f"🔖 <b>Закладки:</b> /bookmark\n"
         f"🏆 <b>Награды:</b> /rewards\n"
+        f"✨ <b>Привилегии:</b> /привилегии\n"
         f"📖 <b>Все команды:</b> /команды\n"
         f"👮 <b>Модераторы:</b> /модераторы\n"
         f"📞 <b>Контакты:</b> /contacts\n"
@@ -811,7 +898,7 @@ async def cmd_commands(message: Message):
         f"• /предложение /предложения\n"
         f"• /вопросы /модераторы\n"
         f"• /warns /варнлист @user\n"
-        f"• /profile /rewards\n"
+        f"• /profile /rewards /привилегии\n"
         f"• /circle /bookmarks\n"
         f"• /rep + / - (в reply)\n"
         f"• /myvip /viplist /viptop\n"
@@ -974,6 +1061,7 @@ async def cmd_viptop(message: Message):
     await message.answer(text, parse_mode="HTML")
 
 
+# ================= ПРОФИЛЬ =================
 @dp.message(Command("profile", "ктоя", "профиль"))
 async def cmd_profile(message: Message):
     target = message.reply_to_message.from_user if message.reply_to_message else message.from_user
@@ -1187,6 +1275,37 @@ async def cmd_bookmarks(message: Message):
     await message.answer(text, parse_mode="HTML")
 
 
+@dp.message(Command("privileges", "привилегии", "perks", "vipinfo", "вип"))
+async def cmd_privileges(message: Message):
+    vip = get_vip(message.from_user.id)
+    if vip:
+        info = get_vip_level_info(vip)
+        status = f"✅ У тебя есть VIP: {info['emoji']} <b>{info['name']}</b>"
+    else:
+        status = "❌ У тебя нет VIP-статуса"
+    text = (
+        f"💎 <b>VIP-привилегии Yami Support</b>\n\n"
+        f"<b>Твой статус:</b> {status}\n\n"
+        f"🎁 <b>Что даёт VIP:</b>\n"
+        f"• 💎 Бейдж в чате и профиле\n"
+        f"• 🚫 Освобождение от фильтров (ссылки, капс, спам, 18+)\n"
+        f"• 📋 Карточка /myvip\n"
+        f"• 🏆 VIP-топ /viptop\n"
+        f"• 📛 Титул /title\n"
+        f"• 🔹 Личные РП-команды /mrp\n"
+        f"• ✨ Значок в нике /vipnick\n"
+        f"• ⚡ Приоритет в вопросах\n\n"
+        f"🏆 <b>Уровни VIP:</b>\n"
+        f"🥉 Бронза\n🥈 Серебро\n🥇 Золото\n💎 Алмаз\n👑 Легенда\n\n"
+        f"🎁 <b>Авто-VIP:</b> за <b>{AUTO_VIP_MESSAGES}</b> сообщений\n"
+        f"→ VIP Золото на <b>{AUTO_VIP_DAYS} дн.</b>\n\n"
+        f"👮 <b>Выдают:</b> уровень 4+\n"
+        f"📌 <b>Команда:</b> <code>/vip @user [дней] [уровень]</code>"
+    )
+    await message.answer(text, parse_mode="HTML")
+
+
+# ================= VIP =================
 @dp.message(Command("vip"))
 async def cmd_vip(message: Message):
     if not can_vip(message.from_user):
@@ -1406,6 +1525,7 @@ async def cmd_viroll(message: Message):
     )
 
 
+# ================= ВОПРОСЫ / ПРЕДЛОЖЕНИЯ =================
 @dp.message(Command("вопросы", "вопрос"))
 async def cmd_questions(message: Message):
     if not QUESTIONS:
@@ -1475,6 +1595,7 @@ async def cmd_moderators(message: Message):
     await message.answer(text, parse_mode="HTML")
 
 
+# ================= АДМИНЫ =================
 async def assign_rank(message: Message, level: int):
     parts = message.text.split(maxsplit=2)
     if len(parts) < 2:
@@ -1604,6 +1725,7 @@ async def cmd_setwelcome(message: Message):
     await message.answer("✅ Приветствие обновлено.")
 
 
+# ================= ВАРНЫ / МУТ / БАН =================
 async def _resolve_target(message: Message, allow_self: bool = False):
     if message.reply_to_message:
         target = message.reply_to_message.from_user
@@ -1742,6 +1864,7 @@ async def cmd_kick(message: Message):
         await message.answer(f"❌ Ошибка: {e}")
 
 
+# ================= CALLBACKS =================
 @dp.callback_query(F.data.startswith("reply_"))
 async def cb_reply(callback: CallbackQuery):
     if not is_mod(callback.from_user): await callback.answer("Только для администраторов.", show_alert=True); return
@@ -1867,6 +1990,7 @@ async def on_new_member(event: ChatMemberUpdated):
         await event.answer(welcome + "\n\n" + DATA["rules"], parse_mode="HTML")
 
 
+# ================= ОСНОВНОЙ ОБРАБОТЧИК =================
 @dp.message(F.text)
 async def handle_text(message: Message):
     if message.from_user and message.from_user.is_bot:
@@ -1892,7 +2016,8 @@ async def handle_text(message: Message):
             "/viroll", "/випроул", "/vipnick", "/випник", "/mrp",
             "/profile", "/ктоя", "/профиль", "/setdesc", "/описание",
             "/rep", "/репутация", "/rewards", "/награды", "/circle", "/кружок",
-            "/bookmark", "/закладка", "/bookmarks", "/закладки"
+            "/bookmark", "/закладка", "/bookmarks", "/закладки",
+            "/privileges", "/привилегии", "/perks", "/vipinfo", "/вип"
         ]
         if not any(message.text.lower().startswith(cmd) for cmd in allowed):
             return
@@ -1900,6 +2025,17 @@ async def handle_text(message: Message):
     user_id = message.from_user.id
     if message.chat.type != "private" and message.from_user.username:
         USER_CACHE[message.from_user.username.lower()] = message.from_user.id
+
+    # Проверка подписки в личке
+    if message.chat.type == "private":
+        not_subbed = await check_subscriptions(user_id)
+        if not_subbed:
+            await message.answer(
+                "🔒 <b>Для доступа нужно подписаться на каналы:</b>",
+                reply_markup=sub_keyboard(not_subbed),
+                parse_mode="HTML"
+            )
+            return
 
     if message.chat.type != "private":
         if await handle_spam(message): return
