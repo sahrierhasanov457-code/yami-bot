@@ -25,7 +25,6 @@ MANAGER = "https://t.me/TTBUBLIKI"
 
 DATA_FILE = "data.json"
 
-# ================= ФАЙЛЫ =================
 FILES = {
     "GL": {
         "32 APK": "https://t.me/pubgmobileapkobbofficial/28",
@@ -75,7 +74,6 @@ pending_suggestion = set()
 QUESTIONS = []
 SUGGESTIONS = []
 
-# ================= ХРАНЕНИЕ =================
 DEFAULT_DATA = {
     "mods": {},
     "rules": (
@@ -114,7 +112,6 @@ def save_data(data):
 
 DATA = load_data()
 
-# ================= УРОВНИ =================
 def get_mod_info(username: str):
     for u, info in DATA["mods"].items():
         if u.lower() == username.lower():
@@ -143,7 +140,6 @@ def can_edit_content(user) -> bool:
 def can_mute(user) -> bool:
     return get_level(user) >= 2
 
-# ================= КЛАВИАТУРЫ =================
 def main_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📦 APK OBB", url=CHANNEL),
@@ -194,7 +190,6 @@ def reply_kb(user_id: int):
         [InlineKeyboardButton(text="✉️ Ответить", callback_data=f"reply_{user_id}")]
     ])
 
-# ================= FAQ =================
 FAQ = {
     "как установить": (
         "📦 <b>Как установить APK + OBB:</b>\n\n"
@@ -247,7 +242,6 @@ FAQ = {
     "улучшение": "💡 Идеи по улучшению: /предложение <текст>",
 }
 
-# ================= КОМАНДЫ =================
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
     await message.answer(
@@ -339,7 +333,6 @@ async def cmd_info(message: Message):
 async def cmd_ping(message: Message):
     await message.answer("🏓 Pong! Бот работает.")
 
-# ================= ЭМОДЗИ =================
 @dp.message(Command("dice"))
 async def cmd_dice(message: Message):
     await message.answer_dice(emoji="🎲")
@@ -364,7 +357,6 @@ async def cmd_bowling(message: Message):
 async def cmd_slot(message: Message):
     await message.answer_dice(emoji="🎰")
 
-# ================= /ВОПРОСЫ =================
 @dp.message(Command("вопросы", "вопрос"))
 async def cmd_questions(message: Message):
     if not is_mod(message.from_user):
@@ -386,7 +378,6 @@ async def cmd_questions(message: Message):
 
     await message.answer(text, parse_mode="HTML")
 
-# ================= ПРЕДЛОЖЕНИЯ =================
 async def handle_suggestion(message: Message, text: str):
     SUGGESTIONS.append({
         "id": message.from_user.id,
@@ -440,7 +431,6 @@ async def cmd_suggestions(message: Message):
 
     await message.answer(text, parse_mode="HTML")
 
-# ================= УПРАВЛЕНИЕ АДМИНАМИ =================
 @dp.message(Command("addmod", "добавить"))
 async def cmd_addmod(message: Message):
     if not can_add_mods(message.from_user):
@@ -524,7 +514,6 @@ async def cmd_mods(message: Message):
             text += f"• @{u} — уровень {lvl}\n"
     await message.answer(text, parse_mode="HTML")
 
-# ================= ПРАВИЛА / ПРИВЕТСТВИЕ =================
 @dp.message(Command("setrules", "задатьправила"))
 async def cmd_setrules(message: Message):
     if not can_edit_content(message.from_user):
@@ -555,7 +544,6 @@ async def cmd_setwelcome(message: Message):
     save_data(DATA)
     await message.answer("✅ Приветствие обновлено.")
 
-# ================= МУТЫ =================
 @dp.message(Command("mute", "мут"))
 async def cmd_mute(message: Message):
     if not can_mute(message.from_user):
@@ -603,7 +591,6 @@ async def cmd_unmute(message: Message):
     except Exception as e:
         await message.answer(f"❌ Ошибка: {e}")
 
-# ================= КНОПКА ОТВЕТИТЬ =================
 @dp.callback_query(F.data.startswith("reply_"))
 async def cb_reply(callback: CallbackQuery):
     if not is_mod(callback.from_user):
@@ -619,14 +606,12 @@ async def cb_reply(callback: CallbackQuery):
     )
     await callback.answer()
 
-# ================= КНОПКА ПРЕДЛОЖЕНИЕ =================
 @dp.callback_query(F.data == "suggest")
 async def cb_suggest(callback: CallbackQuery):
     pending_suggestion.add(callback.from_user.id)
     await callback.message.answer("💡 Напиши своё предложение следующим сообщением:")
     await callback.answer()
 
-# ================= ПРИВЕТСТВИЕ НОВЫХ =================
 @dp.chat_member()
 async def on_new_member(event: ChatMemberUpdated):
     if event.new_chat_member.status == ChatMemberStatus.MEMBER:
@@ -637,7 +622,6 @@ async def on_new_member(event: ChatMemberUpdated):
             parse_mode="HTML"
         )
 
-# ================= ТЕКСТ =================
 @dp.message(F.text)
 async def handle_text(message: Message):
     if message.from_user and message.from_user.is_bot:
@@ -756,7 +740,6 @@ async def handle_text(message: Message):
                 parse_mode="HTML"
             )
 
-# ================= ЗАПУСК =================
 async def main():
     await bot.delete_webhook(drop_pending_updates=True)
     print("Бот запущен...")
