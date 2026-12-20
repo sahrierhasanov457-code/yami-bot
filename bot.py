@@ -161,8 +161,6 @@ FAQ = {
     "разбан": "🚫 По разбану писать: @TTBUBLIKI",
     "аккаунт": "🔐 Вопросы по аккаунту — в чат: " + CHAT,
     "донат": "💰 Донат/поддержка — писать @yami_owner",
-    "софт": "🎮 Приватный софт: " + PRIVATE_SOFT,
-    "читы": "🎮 Приватный софт: " + PRIVATE_SOFT,
     "обб": "📦 OBB-файлы есть в постах с версиями. Например, KR: <code>!кр</code>",
     "апк": "📦 APK-файлы есть в постах с версиями. Напиши <code>!гл</code>, <code>!вн</code>, <code>!кр</code>, <code>!лайт</code>, <code>!тв</code>",
     "пку": "📱 PUBG KR (Корея/Япония) — напиши <code>!кр</code>",
@@ -313,6 +311,11 @@ async def handle_text(message: Message):
                 parse_mode="HTML"
             )
             return
+
+    # Если спрашивают про установку чего-либо — отвечаем инструкцией (а не ссылкой на софт)
+    if "как установить" in text or "установка" in text or "установить софт" in text:
+        await message.answer(FAQ["как установить"], parse_mode="HTML", disable_web_page_preview=True)
+        return
 
     # FAQ
     for key, answer in FAQ.items():
