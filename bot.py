@@ -1,3 +1,4 @@
+  
 import asyncio
 import time
 from aiogram import Bot, Dispatcher, F
@@ -8,7 +9,10 @@ from aiogram.types import (
 
 # ================= НАСТРОЙКИ =================
 BOT_TOKEN = "9133950532:AAEJhUsYSTJMHBNoQhgkftKc-fQNFodf3SI"
-OWNER_ID = 123456789  # замени на свой ID (@userinfobot), если хочешь получать вопросы
+BOT_USERNAME = "YamiHelperRuBot"  # твой username без @
+
+# ID админов/модераторов, кому пересылать вопросы (узнать через @userinfobot)
+ADMINS = [123456789]  # замени на свои ID, например [111111111, 222222222]
 
 CHANNEL = "https://t.me/pubgmobileapkobbofficial"
 CHAT = "https://t.me/+tAXgewTlgRQ5MWQy"
@@ -47,14 +51,18 @@ FILES = {
 ALIASES = {
     "!гл": "GL",
     "!gl": "GL",
+    "!глобал": "GL",
     "!вн": "VN",
     "!vn": "VN",
+    "!вьетнам": "VN",
     "!кр": "KR",
     "!kr": "KR",
+    "!корея": "KR",
     "!лайт": "LIGHT",
     "!light": "LIGHT",
     "!тв": "TW",
     "!tw": "TW",
+    "!тайвань": "TW",
 }
 
 bot = Bot(token=BOT_TOKEN)
@@ -101,7 +109,7 @@ def versions_menu():
          InlineKeyboardButton(text="🌏 TW 64", url=FILES["TW"]["64 APK"])],
     ])
 
-# ================= FAQ =================
+# ================= БАЗА ВОПРОСОВ =================
 FAQ = {
     "как установить": (
         "📦 <b>Как установить APK + OBB:</b>\n\n"
@@ -109,8 +117,9 @@ FAQ = {
         "2. Установи APK\n"
         "3. Распакуй OBB в <code>Android/obb/</code>\n"
         "4. Запусти игру\n\n"
-        "Видео-инструкция: " + TUTORIALS
+        "Видео: " + TUTORIALS
     ),
+    "как скачать": "📥 Все версии в закрепе канала:\n" + CHANNEL,
     "где скачать": "📥 Все версии в закрепе канала:\n" + CHANNEL,
     "не работает": (
         "⚠️ Проверь:\n"
@@ -119,11 +128,36 @@ FAQ = {
         "• Достаточно места\n\n"
         "Не помогло? " + CHAT
     ),
+    "вылетает": "⚠️ Попробуй переустановить APK и заново распаковать OBB. Если не помогло — напиши в чат: " + CHAT,
+    "лагает": "📱 Попробуй снизить настройки графики, закрыть фоновые приложения или перезагрузить телефон.",
+    "ошибка": "⚠️ Проверь, что APK и OBB одной версии, и OBB лежит в правильной папке. Подробнее: " + TUTORIALS,
+    "черный экран": "⚫ Проверь OBB — чаще всего проблема в неправильной папке или несовпадении версий.",
+    "обновление": "🆕 Все новые версии выходят в канале: " + CHANNEL,
+    "версия": "📱 Список версий: /versions или напиши <code>!гл</code>, <code>!вн</code>, <code>!кр</code>, <code>!лайт</code>, <code>!тв</code>",
     "приватный софт": "🎮 Приватный софт: " + PRIVATE_SOFT,
     "туториалы": "📚 Туториалы: " + TUTORIALS,
     "чат": "💬 Чатик: " + CHAT,
     "менеджер": "🛡️ Менеджер: @TTBUBLIKI",
     "владелец": "👑 Владелец: @yami_owner",
+    "правила": "📜 Правила: /rules",
+    "помощь": "❓ Помощь: /help",
+    "контакты": "📞 Контакты: /contacts",
+    "поддержка": "🛡️ Поддержка: @TTBUBLIKI",
+    "реклама": "📢 По рекламе писать: @yami_owner",
+    "бан": "🚫 Если тебя забанили — напиши @TTBUBLIKI",
+    "разбан": "🚫 По разбану писать: @TTBUBLIKI",
+    "аккаунт": "🔐 Вопросы по аккаунту — в чат: " + CHAT,
+    "донат": "💰 Донат/поддержка — писать @yami_owner",
+    "софт": "🎮 Приватный софт: " + PRIVATE_SOFT,
+    "читы": "🎮 Приватный софт: " + PRIVATE_SOFT,
+    "обб": "📦 OBB-файлы есть в постах с версиями. Например, KR: <code>!кр</code>",
+    "апк": "📦 APK-файлы есть в постах с версиями. Напиши <code>!гл</code>, <code>!вн</code>, <code>!кр</code>, <code>!лайт</code>, <code>!тв</code>",
+    "пку": "📱 PUBG KR (Корея/Япония) — напиши <code>!кр</code>",
+    "корея": "🇰🇷 KR — напиши <code>!кр</code>",
+    "вьетнам": "🇻🇳 VN — напиши <code>!вн</code>",
+    "глобал": "🌎 GL — напиши <code>!гл</code>",
+    "лайт": "🌍 LIGHT — напиши <code>!лайт</code>",
+    "тайвань": "🌏 TW — напиши <code>!тв</code>",
 }
 
 # ================= КОМАНДЫ =================
@@ -132,8 +166,7 @@ async def cmd_start(message: Message):
     await message.answer(
         f"👋 Привет, <b>{message.from_user.first_name}</b>!\n\n"
         "Я помощник канала <b>PUBG APK OBB</b>.\n"
-        "Пиши вопрос или выбирай раздел 👇\n\n"
-        "Быстрый поиск: <code>!гл</code>, <code>!вн</code>, <code>!кр</code>, <code>!лайт</code>, <code>!тв</code>",
+        "Пиши вопрос или выбирай раздел 👇",
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
@@ -146,13 +179,10 @@ async def cmd_help(message: Message):
         "/versions — все APK и OBB\n"
         "/contacts — контакты\n"
         "/faq — частые вопросы\n"
-        "/rules — правила\n\n"
-        "Быстрый поиск:\n"
-        "• <code>!гл</code> — GL\n"
-        "• <code>!вн</code> — VN\n"
-        "• <code>!кр</code> — KR\n"
-        "• <code>!лайт</code> — LIGHT\n"
-        "• <code>!тв</code> — TW",
+        "/rules — правила\n"
+        "/info — о боте\n"
+        "/ping — проверка\n\n"
+        "Быстрый поиск: <code>!гл</code>, <code>!вн</code>, <code>!кр</code>, <code>!лайт</code>, <code>!тв</code>",
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
@@ -178,11 +208,8 @@ async def cmd_contacts(message: Message):
 async def cmd_faq(message: Message):
     await message.answer(
         "❓ <b>Частые вопросы:</b>\n"
-        "• как установить\n"
-        "• где скачать\n"
-        "• не работает\n"
-        "• приватный софт\n"
-        "• туториалы",
+        "• как установить\n• где скачать\n• не работает\n"
+        "• приватный софт\n• туториалы\n• реклама\n• бан",
         parse_mode="HTML"
     )
 
@@ -197,9 +224,33 @@ async def cmd_rules(message: Message):
         "Нарушение = бан."
     )
 
-# ================= ТЕКСТ (ТОЛЬКО НУЖНОЕ) =================
-@dp.message(F.text & (F.text.startswith("!") | F.text.startswith("/") | F.reply_to_message))
+@dp.message(Command("info"))
+async def cmd_info(message: Message):
+    await message.answer(
+        "🤖 <b>О боте</b>\n\n"
+        "Я — помощник канала <b>PUBG APK OBB</b>.\n"
+        "Помогаю найти APK и OBB для разных регионов PUBG.\n\n"
+        "📢 Канал: " + CHANNEL,
+        reply_markup=main_menu(),
+        parse_mode="HTML"
+    )
+
+@dp.message(Command("ping"))
+async def cmd_ping(message: Message):
+    await message.answer("🏓 Pong! Бот работает.")
+
+# ================= ТЕКСТ =================
+@dp.message(F.text)
 async def handle_text(message: Message):
+    # Игнорируем сообщения от других ботов
+    if message.from_user.is_bot:
+        return
+
+    # Игнорируем команды, адресованные другим ботам
+    if message.text.startswith("/") and "@" in message.text:
+        if f"@{BOT_USERNAME.lower()}" not in message.text.lower():
+            return
+
     user_id = message.from_user.id
     now = time.time()
     if user_id in last_msg and now - last_msg[user_id] < COOLDOWN:
@@ -208,7 +259,7 @@ async def handle_text(message: Message):
 
     text = message.text.lower()
 
-    # Быстрые команды !гл, !вн и т.д.
+    # Быстрые команды
     for alias, region in ALIASES.items():
         if text.startswith(alias):
             await message.answer(
@@ -218,40 +269,41 @@ async def handle_text(message: Message):
             )
             return
 
-    # Корея отдельно
-    if "kr" in text or "корея" in text:
-        await message.answer(
-            "🇰🇷 <b>KR (Корея/Япония)</b> — выбери файл:",
-            reply_markup=region_menu("KR"),
-            parse_mode="HTML"
-        )
-        return
-
-    # Общий запрос по версиям
-    if any(word in text for word in ["apk", "obb", "верси", "скачать", "vn", "gl", "light", "tw"]):
-        await message.answer(
-            "📦 <b>Вот все версии APK и OBB:</b>\nВыбирай нужную 👇",
-            reply_markup=versions_menu(),
-            parse_mode="HTML"
-        )
-        return
-
     # FAQ
     for key, answer in FAQ.items():
         if key in text:
             await message.answer(answer, parse_mode="HTML", disable_web_page_preview=True)
             return
 
-    # Если написали с ! или /, но не поняли
-    if text.startswith("!") or text.startswith("/"):
+    # Всё остальное — пересылаем админам
+    question = (
+        f"❓ <b>Вопрос от пользователя</b>\n"
+        f"👤 {message.from_user.first_name} (@{message.from_user.username})\n"
+        f"🆔 <code>{message.from_user.id}</code>\n\n"
+        f"{message.text}"
+    )
+    sent = False
+    for admin_id in ADMINS:
+        try:
+            await bot.send_message(admin_id, question, parse_mode="HTML")
+            sent = True
+        except Exception:
+            pass
+
+    if sent:
         await message.answer(
-            "🤔 Не понял. Попробуй:\n"
-            "• <code>!гл</code>, <code>!вн</code>, <code>!кр</code>, <code>!лайт</code>, <code>!тв</code>\n"
-            "• /versions — все APK и OBB",
+            "📨 Вопрос отправлен администрации. Скоро ответят!",
+            reply_markup=main_menu()
+        )
+    else:
+        await message.answer(
+            "🤔 Не понял вопрос. Попробуй:\n"
+            "• <code>!гл</code>, <code>!вн</code>, <code>!кр</code>\n"
+            "• /versions\n"
+            "• /help",
             reply_markup=main_menu(),
             parse_mode="HTML"
         )
-        return
 
 # ================= ЗАПУСК =================
 async def main():
