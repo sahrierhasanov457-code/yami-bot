@@ -2,6 +2,8 @@ import asyncio
 import time
 import json
 import os
+import re
+from datetime import datetime, timedelta
 from aiogram import Bot, Dispatcher, F, html
 from aiogram.filters import Command
 from aiogram.types import (
@@ -39,6 +41,17 @@ RANKS = {
 AUTO_MUTE_18 = True
 MUTE_SECONDS = 86400
 BAD_WORDS = ["18+", "порно", "секс", "xxx", "nude", "эротика", "интим", "прон"]
+
+# ================= ВАРНЫ / ССЫЛКИ =================
+WARN_AUTO_REMOVE_DAYS = 7          # через сколько дней варн снимается автоматически
+LINK_MUTE_SECONDS = 86400          # мут за ссылку = 24 часа
+LINK_FILTER_ENABLED = True         # фильтр ссылок вкл/выкл
+
+LINK_REGEX = re.compile(
+    r"(https?://\S+|www\.\S+|t\.me/\S+|telegram\.me/\S+|"
+    r"\b\w+\.(com|ru|net|org|io|me|gg|xyz|tk|info|site|online|club|app|dev)\b)",
+    re.IGNORECASE
+)
 
 # ================= АНТИСПАМ =================
 ANTISPAM_ENABLED = True
@@ -103,7 +116,7 @@ DEFAULT_DATA = {
         "1. Без спама и рекламы\n"
         "2. Без оскорблений\n"
         "3. Вопросы — по теме\n"
-        "4. Ссылки только по делу\n"
+        "4. Ссылки запрещены (мут 24ч)\n"
         "▬▬▬▬▬▬▬▬▬▬▬▬▬▬"
     ),
     "welcome": (
@@ -114,6 +127,7 @@ DEFAULT_DATA = {
     ),
     "antispam": True,
 }
+
 
 def load_data():
     if os.path.exists(DATA_FILE):
@@ -134,12 +148,15 @@ def load_data():
             return DEFAULT_DATA.copy()
     return DEFAULT_DATA.copy()
 
+
 def save_data(data):
     with open(DATA_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
 
+
 DATA = load_data()
 ANTISPAM_ENABLED = bool(DATA.get("antispam", True))
+
 
 def load_stats():
     if os.path.exists(STATS_FILE):
@@ -150,13 +167,18 @@ def load_stats():
             return {}
     return {}
 
+
 def save_stats(data):
     with open(STATS_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
 
+
 STATS = load_stats()
 STATS.pop("yami_owner_fake", None)
 
+
+# ================= ВАРНЫ (новая структура) =================
+# WARNS = { user_id_str: [ {"reason": str, "time": unix, "mod": int, "mod_name": str}, ... ] }
 def load_warns():
     if os.path.exists(WARNS_FILE):
         try:
@@ -166,11 +188,20 @@ def load_warns():
             return {}
     return {}
 
+
 def save_warns(data):
     with open(WARNS_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
 
+
 WARNS = load_warns()
+
+# миграция старого формата (int -> list)
+for _k, _v in list(WARNS.items()):
+    if isinstance(_v, int):
+        WARNS[_k] = [{"reason": "Спам/нарушение (старый варн)", "time": time.time(), "mod": 0, "mod_name": "Система"}] * _v
+save_warns(WARNS)
+
 
 def record_message(user):
     uid = str(user.id)
@@ -182,6 +213,7 @@ def record_message(user):
     if len(STATS[uid]["messages"]) > 5000:
         STATS[uid]["messages"] = STATS[uid]["messages"][-5000:]
     save_stats(STATS)
+
 
 def top_by_period(period: str, limit: int = 10):
     now = time.time()
@@ -213,11 +245,13 @@ def top_by_period(period: str, limit: int = 10):
     result.sort(reverse=True)
     return result[:limit]
 
+
 def get_mod_info(username: str):
     for u, info in DATA["mods"].items():
         if u.lower() == username.lower():
             return info
     return None
+
 
 def get_level(user) -> int:
     if user.id == MAIN_ADMIN:
@@ -229,20 +263,26 @@ def get_level(user) -> int:
             return int(info.get("level", 0))
     return 0
 
+
 def is_mod(user) -> bool:
     return get_level(user) >= 1
+
 
 def can_add_mods(user) -> bool:
     return get_level(user) >= 4
 
+
 def can_edit_content(user) -> bool:
     return get_level(user) >= 5
+
 
 def can_mute(user) -> bool:
     return get_level(user) >= 2
 
+
 def can_ban(user) -> bool:
     return get_level(user) >= 3
+
 
 def find_id_by_username(username: str):
     uname = username.lower().lstrip("@")
@@ -253,40 +293,120 @@ def find_id_by_username(username: str):
             return q["id"]
     return None
 
+
 def is_bad_content(text: str) -> bool:
     if not text:
         return False
     low = text.lower()
     return any(word in low for word in BAD_WORDS)
 
-async def mute_user_24h(chat_id: int, user_id: int):
+
+def has_link(text: str) -> bool:
+    if not text:
+        return False
+    return bool(LINK_REGEX.search(text))
+
+
+# ================= МУТ / РАЗМУТ =================
+async def mute_user(chat_id: int, user_id: int, seconds: int):
     try:
         await bot.restrict_chat_member(
             chat_id,
             user_id,
-            permissions=ChatPermissions(can_send_messages=False)
+            permissions=ChatPermissions(can_send_messages=False),
+            until_date=int(time.time()) + seconds
         )
-        async def unmute_later():
-            await asyncio.sleep(MUTE_SECONDS)
-            try:
-                await bot.restrict_chat_member(
-                    chat_id,
-                    user_id,
-                    permissions=ChatPermissions(
-                        can_send_messages=True,
-                        can_send_media_messages=True,
-                        can_send_other_messages=True,
-                        can_add_web_page_previews=True
-                    )
-                )
-            except Exception:
-                pass
-        asyncio.create_task(unmute_later())
         return True
     except Exception as e:
         print(f"MUTE ERROR: {e}")
         return False
 
+
+async def unmute_user(chat_id: int, user_id: int):
+    try:
+        await bot.restrict_chat_member(
+            chat_id,
+            user_id,
+            permissions=ChatPermissions(
+                can_send_messages=True,
+                can_send_media_messages=True,
+                can_send_other_messages=True,
+                can_add_web_page_previews=True
+            )
+        )
+        return True
+    except Exception as e:
+        print(f"UNMUTE ERROR: {e}")
+        return False
+
+
+async def mute_user_24h(chat_id: int, user_id: int):
+    return await mute_user(chat_id, user_id, MUTE_SECONDS)
+
+
+# ================= ВАРНЫ ФУНКЦИИ =================
+def add_warn(user_id: int, reason: str, mod_id: int, mod_name: str):
+    uid = str(user_id)
+    WARNS.setdefault(uid, [])
+    WARNS[uid].append({
+        "reason": reason,
+        "time": time.time(),
+        "mod": mod_id,
+        "mod_name": mod_name,
+    })
+    save_warns(WARNS)
+    return len(WARNS[uid])
+
+
+def remove_last_warn(user_id: int):
+    uid = str(user_id)
+    if uid not in WARNS or not WARNS[uid]:
+        return False
+    WARNS[uid].pop()
+    if not WARNS[uid]:
+        WARNS.pop(uid, None)
+    save_warns(WARNS)
+    return True
+
+
+def clear_all_warns(user_id: int):
+    uid = str(user_id)
+    if uid in WARNS:
+        WARNS.pop(uid, None)
+        save_warns(WARNS)
+        return True
+    return False
+
+
+def get_user_warns(user_id: int):
+    return WARNS.get(str(user_id), [])
+
+
+# ================= АВТОСНЯТИЕ ВАРНОВ (7 ДНЕЙ) =================
+async def auto_remove_warns_task():
+    """Фоновая задача: каждые 10 минут проверяет и удаляет варны старше 7 дней."""
+    while True:
+        try:
+            now = time.time()
+            changed = False
+            for uid in list(WARNS.keys()):
+                warns = WARNS.get(uid, [])
+                new_warns = [w for w in warns if now - w.get("time", 0) < WARN_AUTO_REMOVE_DAYS * 86400]
+                if len(new_warns) != len(warns):
+                    changed = True
+                    if new_warns:
+                        WARNS[uid] = new_warns
+                    else:
+                        WARNS.pop(uid, None)
+            if changed:
+                save_warns(WARNS)
+                print(f"[AUTO-WARN] Очищены просроченные варны.")
+        except Exception as e:
+            print(f"[AUTO-WARN] ERROR: {e}")
+        await asyncio.sleep(600)  # 10 минут
+
+
+# ================= АНТИСПАМ =================
 async def handle_spam(message: Message) -> bool:
     if not ANTISPAM_ENABLED:
         return False
@@ -301,31 +421,20 @@ async def handle_spam(message: Message) -> bool:
     SPAM_TRACK[user_id] = timestamps
 
     if len(timestamps) > SPAM_LIMIT:
-        uid_str = str(user_id)
-        WARNS[uid_str] = WARNS.get(uid_str, 0) + 1
-        save_warns(WARNS)
+        count = add_warn(user_id, "Спам", message.from_user.id, message.from_user.first_name or "—")
 
-        warn_count = WARNS[uid_str]
-        if warn_count >= SPAM_WARNS_TO_MUTE:
-            try:
-                await bot.restrict_chat_member(
-                    message.chat.id,
-                    user_id,
-                    permissions=ChatPermissions(can_send_messages=False),
-                    until_date=int(now) + SPAM_MUTE_SECONDS
-                )
-                WARNS[uid_str] = 0
-                save_warns(WARNS)
+        if count >= SPAM_WARNS_TO_MUTE:
+            ok = await mute_user(message.chat.id, user_id, SPAM_MUTE_SECONDS)
+            clear_all_warns(user_id)
+            if ok:
                 await message.answer(
                     f"🔇 {html.quote(message.from_user.first_name)} замучен на 1 час за спам.",
                     parse_mode="HTML"
                 )
-            except Exception as e:
-                await message.answer(f"❌ Ошибка мута: {e}")
         else:
             await message.answer(
                 f"⚠️ {html.quote(message.from_user.first_name)}, не спамь! "
-                f"Варн {warn_count}/{SPAM_WARNS_TO_MUTE}.",
+                f"Варн {count}/{SPAM_WARNS_TO_MUTE}.",
                 parse_mode="HTML"
             )
 
@@ -334,6 +443,8 @@ async def handle_spam(message: Message) -> bool:
 
     return False
 
+
+# ================= МЕНЮ =================
 def main_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📦 APK OBB", url=CHANNEL),
@@ -346,12 +457,16 @@ def main_menu():
          InlineKeyboardButton(text="🛡️ Менеджер", url=MANAGER)],
     ])
 
+
 def settings_menu():
     status = "🟢 ВКЛ" if ANTISPAM_ENABLED else "🔴 ВЫКЛ"
+    link_status = "🟢 ВКЛ" if LINK_FILTER_ENABLED else "🔴 ВЫКЛ"
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=f"🛡 Антиспам: {status}", callback_data="toggle_antispam")],
+        [InlineKeyboardButton(text=f"🔗 Фильтр ссылок: {link_status}", callback_data="toggle_link")],
         [InlineKeyboardButton(text="⬅️ Назад", callback_data="back_menu")],
     ])
+
 
 def region_menu(region: str):
     files = FILES[region]
@@ -365,6 +480,7 @@ def region_menu(region: str):
     if row:
         buttons.append(row)
     return InlineKeyboardMarkup(inline_keyboard=buttons)
+
 
 def versions_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
@@ -380,6 +496,7 @@ def versions_menu():
          InlineKeyboardButton(text="🌏 TW 64", url=FILES["TW"]["64 APK"])],
     ])
 
+
 def video_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📹 Установка APK+OBB", url=VIDEOS["установка"]),
@@ -387,10 +504,12 @@ def video_menu():
         [InlineKeyboardButton(text="📚 Туториал", url=VIDEOS["туториал"])],
     ])
 
+
 def reply_kb(user_id: int):
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="✉️ Ответить", callback_data=f"reply_{user_id}")]
     ])
+
 
 FAQ = {
     "как установить": (
@@ -448,6 +567,8 @@ FAQ = {
     "улучшение": "💡 Идеи по улучшению: /предложение &lt;текст&gt;",
 }
 
+
+# ================= КОМАНДЫ =================
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
     await message.answer(
@@ -460,12 +581,14 @@ async def cmd_start(message: Message):
         "💡 Принимать предложения — /предложение\n"
         "🏆 Показывать топ — /топ день|неделя|месяц\n"
         "🚫 Автомуть 18+ — /автомуть вкл/выкл\n"
+        "⚠️ Варны — /warn /unwarn /warns\n"
         "🎲 Анимированные эмодзи — /dice, /dart, /ball\n"
         "▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n"
         "Выбирай раздел ниже 👇",
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
+
 
 @dp.message(Command("help", "помощь"))
 async def cmd_help(message: Message):
@@ -484,6 +607,7 @@ async def cmd_help(message: Message):
         "💡 <b>Предложение:</b> /предложение\n"
         "🏆 <b>Топ:</b> /топ день, /топ неделя, /топ месяц\n"
         "🚫 <b>Автомуть 18+:</b> /автомуть вкл/выкл\n"
+        "⚠️ <b>Варны:</b> /warn, /unwarn, /warns, /clearwarns\n"
         "📞 <b>Контакты:</b> /contacts\n"
         "📜 <b>Правила:</b> /rules\n"
         "🎲 <b>Эмодзи:</b> /dice, /dart, /ball, /football, /bowling, /slot\n"
@@ -493,6 +617,7 @@ async def cmd_help(message: Message):
         parse_mode="HTML"
     )
 
+
 @dp.message(Command("versions", "версии"))
 async def cmd_versions(message: Message):
     await message.answer(
@@ -501,6 +626,7 @@ async def cmd_versions(message: Message):
         parse_mode="HTML"
     )
 
+
 @dp.message(Command("video", "видео"))
 async def cmd_video(message: Message):
     await message.answer(
@@ -508,6 +634,7 @@ async def cmd_video(message: Message):
         reply_markup=video_menu(),
         parse_mode="HTML"
     )
+
 
 @dp.message(Command("contacts", "контакты"))
 async def cmd_contacts(message: Message):
@@ -520,6 +647,7 @@ async def cmd_contacts(message: Message):
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
+
 
 @dp.message(Command("faq", "частые"))
 async def cmd_faq(message: Message):
@@ -536,9 +664,11 @@ async def cmd_faq(message: Message):
         parse_mode="HTML"
     )
 
+
 @dp.message(Command("rules", "правила"))
 async def cmd_rules(message: Message):
     await message.answer(DATA["rules"], parse_mode="HTML")
+
 
 @dp.message(Command("info", "инфо"))
 async def cmd_info(message: Message):
@@ -553,9 +683,11 @@ async def cmd_info(message: Message):
         parse_mode="HTML"
     )
 
+
 @dp.message(Command("ping", "пинг"))
 async def cmd_ping(message: Message):
     await message.answer("🏓 <b>Pong!</b> Бот работает.", parse_mode="HTML")
+
 
 @dp.message(Command("автомуть", "automute"))
 async def cmd_automute(message: Message):
@@ -578,6 +710,7 @@ async def cmd_automute(message: Message):
         await message.answer("🛑 Автомуть 18+ выключен.")
     else:
         await message.answer("Использование: /автомуть вкл / выкл")
+
 
 @dp.message(Command("антиспам", "antispam"))
 async def cmd_antispam(message: Message):
@@ -609,6 +742,7 @@ async def cmd_antispam(message: Message):
     else:
         await message.answer("Использование: /антиспам вкл / выкл")
 
+
 @dp.message(Command("топ", "top"))
 async def cmd_top(message: Message):
     parts = message.text.split()
@@ -638,30 +772,38 @@ async def cmd_top(message: Message):
 
     await message.answer(text, parse_mode="HTML")
 
+
 @dp.message(Command("dice"))
 async def cmd_dice(message: Message):
     await message.answer_dice(emoji="🎲")
+
 
 @dp.message(Command("dart"))
 async def cmd_dart(message: Message):
     await message.answer_dice(emoji="🎯")
 
+
 @dp.message(Command("ball"))
 async def cmd_ball(message: Message):
     await message.answer_dice(emoji="🏀")
+
 
 @dp.message(Command("football"))
 async def cmd_football(message: Message):
     await message.answer_dice(emoji="⚽")
 
+
 @dp.message(Command("bowling"))
 async def cmd_bowling(message: Message):
     await message.answer_dice(emoji="🎳")
+
 
 @dp.message(Command("slot"))
 async def cmd_slot(message: Message):
     await message.answer_dice(emoji="🎰")
 
+
+# ================= ВОПРОСЫ / ПРЕДЛОЖЕНИЯ =================
 @dp.message(Command("вопросы", "вопрос"))
 async def cmd_questions(message: Message):
     if not is_mod(message.from_user):
@@ -682,6 +824,7 @@ async def cmd_questions(message: Message):
         )
 
     await message.answer(text, parse_mode="HTML")
+
 
 async def handle_suggestion(message: Message, text: str):
     SUGGESTIONS.append({
@@ -705,6 +848,7 @@ async def handle_suggestion(message: Message, text: str):
 
     await message.answer("✅ Спасибо! Предложение отправлено администрации.")
 
+
 @dp.message(Command("предложение", "идея"))
 async def cmd_suggestion(message: Message):
     parts = message.text.split(maxsplit=1)
@@ -715,6 +859,7 @@ async def cmd_suggestion(message: Message):
 
     text = parts[1].strip()
     await handle_suggestion(message, text)
+
 
 @dp.message(Command("предложения", "идеи"))
 async def cmd_suggestions(message: Message):
@@ -736,6 +881,8 @@ async def cmd_suggestions(message: Message):
 
     await message.answer(text, parse_mode="HTML")
 
+
+# ================= АДМИНЫ =================
 async def assign_rank(message: Message, level: int):
     parts = message.text.split(maxsplit=2)
     if len(parts) < 2:
@@ -763,6 +910,7 @@ async def assign_rank(message: Message, level: int):
     rank = RANKS.get(level, "—")
     display = f"{html.quote(name)} (@{html.quote(username)})" if name else f"@{html.quote(username)}"
     await message.answer(f"✅ {display} — {rank} (уровень {level}).", parse_mode="HTML")
+
 
 @dp.message(Command("addmod", "добавить"))
 async def cmd_addmod(message: Message):
@@ -801,6 +949,7 @@ async def cmd_addmod(message: Message):
     display = f"{html.quote(name)} (@{html.quote(username)})" if name else f"@{html.quote(username)}"
     await message.answer(f"✅ {display} — {rank} (уровень {level}).", parse_mode="HTML")
 
+
 @dp.message(Command("заместитель", "zam"))
 async def cmd_set_zam(message: Message):
     if not can_add_mods(message.from_user):
@@ -810,6 +959,7 @@ async def cmd_set_zam(message: Message):
         await message.answer("❌ Только владелец (6 ур.) может назначить заместителя.")
         return
     await assign_rank(message, 5)
+
 
 @dp.message(Command("старший", "star"))
 async def cmd_set_star(message: Message):
@@ -821,6 +971,7 @@ async def cmd_set_star(message: Message):
         return
     await assign_rank(message, 4)
 
+
 @dp.message(Command("модератор", "moder"))
 async def cmd_set_moder(message: Message):
     if not can_add_mods(message.from_user):
@@ -831,6 +982,7 @@ async def cmd_set_moder(message: Message):
         return
     await assign_rank(message, 3)
 
+
 @dp.message(Command("хелпер", "helper"))
 async def cmd_set_helper(message: Message):
     if not can_add_mods(message.from_user):
@@ -840,6 +992,7 @@ async def cmd_set_helper(message: Message):
         await message.answer("❌ Нельзя назначить уровень выше или равный своему.")
         return
     await assign_rank(message, 2)
+
 
 @dp.message(Command("delmod", "удалить"))
 async def cmd_delmod(message: Message):
@@ -872,6 +1025,7 @@ async def cmd_delmod(message: Message):
     save_data(DATA)
     await message.answer(f"✅ @{html.quote(username)} удалён из админов.", parse_mode="HTML")
 
+
 @dp.message(Command("mods", "админы"))
 async def cmd_mods(message: Message):
     if not is_mod(message.from_user):
@@ -900,6 +1054,7 @@ async def cmd_mods(message: Message):
 
     await message.answer(text, parse_mode="HTML")
 
+
 @dp.message(Command("setrules", "задатьправила"))
 async def cmd_setrules(message: Message):
     if not can_edit_content(message.from_user):
@@ -914,6 +1069,7 @@ async def cmd_setrules(message: Message):
     DATA["rules"] = html.quote(new_rules[1])
     save_data(DATA)
     await message.answer("✅ Правила обновлены.")
+
 
 @dp.message(Command("setwelcome", "задатьприветствие"))
 async def cmd_setwelcome(message: Message):
@@ -930,51 +1086,148 @@ async def cmd_setwelcome(message: Message):
     save_data(DATA)
     await message.answer("✅ Приветствие обновлено.")
 
+
+# ================= ВАРНЫ =================
+async def _resolve_target(message: Message, allow_self: bool = False):
+    """Возвращает (target_id, target_name, reason)."""
+    if message.reply_to_message:
+        target = message.reply_to_message.from_user
+        parts = message.text.split(maxsplit=1)
+        reason = parts[1].strip() if len(parts) > 1 else None
+        return target.id, target.username or target.first_name, reason
+
+    parts = message.text.split(maxsplit=2)
+    if len(parts) < 2:
+        if allow_self:
+            return message.from_user.id, message.from_user.username or message.from_user.first_name, None
+        await message.answer(
+            "⚠️ Ответь на сообщение, укажи @username или ID.\n"
+            "Пример: <code>/warn @user причина</code>",
+            parse_mode="HTML"
+        )
+        return None, None, None
+
+    arg = parts[1].strip()
+    reason = parts[2].strip() if len(parts) > 2 else None
+
+    if arg.isdigit():
+        return int(arg), f"ID {arg}", reason
+    if arg.startswith("@"):
+        username = arg[1:].lower()
+        found = find_id_by_username(username)
+        if found:
+            return found, f"@{username}", reason
+        await message.answer("⚠️ Пользователь не найден. Пусть напишет в чат или используй reply.")
+        return None, None, None
+
+    await message.answer("⚠️ Укажи @username или ID, либо ответь на сообщение.")
+    return None, None, None
+
+
+@dp.message(Command("warn", "варн"))
+async def cmd_warn(message: Message):
+    if not can_mute(message.from_user):
+        await message.answer("❌ Недостаточно прав (нужен уровень 2+).")
+        return
+
+    target_id, target_name, reason = await _resolve_target(message)
+    if target_id is None:
+        return
+    if not reason:
+        reason = "Не указана"
+
+    count = add_warn(target_id, reason, message.from_user.id, message.from_user.first_name or "—")
+
+    await message.answer(
+        f"⚠️ <b>Варн выдан</b>\n"
+        f"👤 {html.quote(str(target_name))}\n"
+        f"📝 Причина: {html.quote(reason)}\n"
+        f"📌 Всего варнов: <b>{count}</b>\n"
+        f"⏳ Автоснятие через {WARN_AUTO_REMOVE_DAYS} дн.",
+        parse_mode="HTML"
+    )
+
+
+@dp.message(Command("unwarn", "снятьварн", "унварн"))
+async def cmd_unwarn(message: Message):
+    if not can_mute(message.from_user):
+        await message.answer("❌ Недостаточно прав (нужен уровень 2+).")
+        return
+
+    target_id, target_name, reason = await _resolve_target(message)
+    if target_id is None:
+        return
+
+    if not remove_last_warn(target_id):
+        await message.answer(f"❌ У {html.quote(str(target_name))} нет варнов.", parse_mode="HTML")
+        return
+
+    left = len(get_user_warns(target_id))
+    text = (
+        f"✅ <b>Варн снят</b>\n"
+        f"👤 {html.quote(str(target_name))}\n"
+    )
+    if reason:
+        text += f"📝 Причина: {html.quote(reason)}\n"
+    text += f"📌 Осталось варнов: <b>{left}</b>"
+
+    await message.answer(text, parse_mode="HTML")
+
+
+@dp.message(Command("clearwarns", "очиститьварны"))
+async def cmd_clearwarns(message: Message):
+    if not can_add_mods(message.from_user):
+        await message.answer("❌ Только уровень 4+.")
+        return
+
+    target_id, target_name, _ = await _resolve_target(message)
+    if target_id is None:
+        return
+
+    if clear_all_warns(target_id):
+        await message.answer(f"✅ Все варны с {html.quote(str(target_name))} сняты.", parse_mode="HTML")
+    else:
+        await message.answer(f"❌ У {html.quote(str(target_name))} нет варнов.", parse_mode="HTML")
+
+
+@dp.message(Command("warns", "варны"))
+async def cmd_warns_list(message: Message):
+    target_id, target_name, _ = await _resolve_target(message, allow_self=True)
+    if target_id is None:
+        return
+
+    warns = get_user_warns(target_id)
+    if not warns:
+        await message.answer(f"✅ У {html.quote(str(target_name))} нет варнов.", parse_mode="HTML")
+        return
+
+    text = f"📋 <b>Варны {html.quote(str(target_name))}:</b>\n▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n"
+    for i, w in enumerate(warns, 1):
+        t = time.strftime("%d.%m.%Y %H:%M", time.localtime(w["time"]))
+        text += f"{i}. {t} — {html.quote(w.get('reason', '—'))}\n"
+
+    await message.answer(text, parse_mode="HTML")
+
+
+# ================= МУТ / РАЗМУТ / БАН =================
 @dp.message(Command("mute", "мут"))
 async def cmd_mute(message: Message):
     if not can_mute(message.from_user):
         await message.answer("❌ Недостаточно прав.")
         return
 
-    target_id = None
-    target_name = "пользователь"
+    target_id, target_name, _ = await _resolve_target(message)
+    if target_id is None:
+        return
 
-    if message.reply_to_message:
-        target = message.reply_to_message.from_user
-        target_id = target.id
-        target_name = target.username or target.first_name
-    else:
-        parts = message.text.split(maxsplit=1)
-        if len(parts) > 1:
-            arg = parts[1].strip()
-            if arg.isdigit():
-                target_id = int(arg)
-                target_name = f"ID {target_id}"
-            elif arg.startswith("@"):
-                username = arg[1:].lower()
-                found = find_id_by_username(username)
-                if found:
-                    target_id = found
-                    target_name = f"@{username}"
-                else:
-                    await message.answer("⚠️ Пользователь не найден в кэше. Пусть напишет в чат или используй reply.")
-                    return
-            else:
-                await message.answer("⚠️ Укажи @username или ID, либо ответь на сообщение.")
-                return
-        else:
-            await message.answer("⚠️ Ответь на сообщение, или укажи @username, или ID.")
-            return
-
-    try:
-        await bot.restrict_chat_member(
-            message.chat.id,
-            target_id,
-            permissions=ChatPermissions(can_send_messages=False)
+    if await mute_user(message.chat.id, target_id, MUTE_SECONDS):
+        await message.answer(
+            f"🔇 {html.quote(str(target_name))} замучен на 24 часа.",
+            parse_mode="HTML"
         )
-        await message.answer(f"🔇 {html.quote(str(target_name))} замучен.", parse_mode="HTML")
-    except Exception as e:
-        await message.answer(f"❌ Ошибка: {e}")
+    else:
+        await message.answer("❌ Не удалось замутить.")
+
 
 @dp.message(Command("unmute", "размут"))
 async def cmd_unmute(message: Message):
@@ -982,50 +1235,15 @@ async def cmd_unmute(message: Message):
         await message.answer("❌ Недостаточно прав.")
         return
 
-    target_id = None
-    target_name = "пользователь"
+    target_id, target_name, _ = await _resolve_target(message)
+    if target_id is None:
+        return
 
-    if message.reply_to_message:
-        target = message.reply_to_message.from_user
-        target_id = target.id
-        target_name = target.username or target.first_name
-    else:
-        parts = message.text.split(maxsplit=1)
-        if len(parts) > 1:
-            arg = parts[1].strip()
-            if arg.isdigit():
-                target_id = int(arg)
-                target_name = f"ID {target_id}"
-            elif arg.startswith("@"):
-                username = arg[1:].lower()
-                found = find_id_by_username(username)
-                if found:
-                    target_id = found
-                    target_name = f"@{username}"
-                else:
-                    await message.answer("⚠️ Пользователь не найден в кэше.")
-                    return
-            else:
-                await message.answer("⚠️ Укажи @username или ID.")
-                return
-        else:
-            await message.answer("⚠️ Ответь на сообщение, или укажи @username, или ID.")
-            return
-
-    try:
-        await bot.restrict_chat_member(
-            message.chat.id,
-            target_id,
-            permissions=ChatPermissions(
-                can_send_messages=True,
-                can_send_media_messages=True,
-                can_send_other_messages=True,
-                can_add_web_page_previews=True
-            )
-        )
+    if await unmute_user(message.chat.id, target_id):
         await message.answer(f"🔊 {html.quote(str(target_name))} размучен.", parse_mode="HTML")
-    except Exception as e:
-        await message.answer(f"❌ Ошибка: {e}")
+    else:
+        await message.answer("❌ Не удалось размутить.")
+
 
 @dp.message(Command("бан", "ban"))
 async def cmd_ban(message: Message):
@@ -1033,35 +1251,9 @@ async def cmd_ban(message: Message):
         await message.answer("❌ Недостаточно прав (нужен уровень 3+).")
         return
 
-    target_id = None
-    target_name = "пользователь"
-
-    if message.reply_to_message:
-        target = message.reply_to_message.from_user
-        target_id = target.id
-        target_name = target.username or target.first_name
-    else:
-        parts = message.text.split(maxsplit=1)
-        if len(parts) > 1:
-            arg = parts[1].strip()
-            if arg.isdigit():
-                target_id = int(arg)
-                target_name = f"ID {target_id}"
-            elif arg.startswith("@"):
-                username = arg[1:].lower()
-                found = find_id_by_username(username)
-                if found:
-                    target_id = found
-                    target_name = f"@{username}"
-                else:
-                    await message.answer("⚠️ Пользователь не найден в кэше. Пусть напишет в чат или используй reply.")
-                    return
-            else:
-                await message.answer("⚠️ Укажи @username или ID, либо ответь на сообщение.")
-                return
-        else:
-            await message.answer("⚠️ Ответь на сообщение, или укажи @username, или ID.")
-            return
+    target_id, target_name, _ = await _resolve_target(message)
+    if target_id is None:
+        return
 
     try:
         await bot.ban_chat_member(message.chat.id, target_id)
@@ -1069,41 +1261,16 @@ async def cmd_ban(message: Message):
     except Exception as e:
         await message.answer(f"❌ Ошибка: {e}")
 
+
 @dp.message(Command("разбан", "unban"))
 async def cmd_unban(message: Message):
     if not can_ban(message.from_user):
         await message.answer("❌ Недостаточно прав (нужен уровень 3+).")
         return
 
-    target_id = None
-    target_name = "пользователь"
-
-    if message.reply_to_message:
-        target = message.reply_to_message.from_user
-        target_id = target.id
-        target_name = target.username or target.first_name
-    else:
-        parts = message.text.split(maxsplit=1)
-        if len(parts) > 1:
-            arg = parts[1].strip()
-            if arg.isdigit():
-                target_id = int(arg)
-                target_name = f"ID {target_id}"
-            elif arg.startswith("@"):
-                username = arg[1:].lower()
-                found = find_id_by_username(username)
-                if found:
-                    target_id = found
-                    target_name = f"@{username}"
-                else:
-                    await message.answer("⚠️ Пользователь не найден в кэше.")
-                    return
-            else:
-                await message.answer("⚠️ Укажи @username или ID.")
-                return
-        else:
-            await message.answer("⚠️ Ответь на сообщение, или укажи @username, или ID.")
-            return
+    target_id, target_name, _ = await _resolve_target(message)
+    if target_id is None:
+        return
 
     try:
         await bot.unban_chat_member(message.chat.id, target_id)
@@ -1111,41 +1278,16 @@ async def cmd_unban(message: Message):
     except Exception as e:
         await message.answer(f"❌ Ошибка: {e}")
 
+
 @dp.message(Command("кик", "kick"))
 async def cmd_kick(message: Message):
     if not can_ban(message.from_user):
         await message.answer("❌ Недостаточно прав (нужен уровень 3+).")
         return
 
-    target_id = None
-    target_name = "пользователь"
-
-    if message.reply_to_message:
-        target = message.reply_to_message.from_user
-        target_id = target.id
-        target_name = target.username or target.first_name
-    else:
-        parts = message.text.split(maxsplit=1)
-        if len(parts) > 1:
-            arg = parts[1].strip()
-            if arg.isdigit():
-                target_id = int(arg)
-                target_name = f"ID {target_id}"
-            elif arg.startswith("@"):
-                username = arg[1:].lower()
-                found = find_id_by_username(username)
-                if found:
-                    target_id = found
-                    target_name = f"@{username}"
-                else:
-                    await message.answer("⚠️ Пользователь не найден в кэше. Пусть напишет в чат или используй reply.")
-                    return
-            else:
-                await message.answer("⚠️ Укажи @username или ID, либо ответь на сообщение.")
-                return
-        else:
-            await message.answer("⚠️ Ответь на сообщение, или укажи @username, или ID.")
-            return
+    target_id, target_name, _ = await _resolve_target(message)
+    if target_id is None:
+        return
 
     try:
         await bot.ban_chat_member(message.chat.id, target_id)
@@ -1154,6 +1296,8 @@ async def cmd_kick(message: Message):
     except Exception as e:
         await message.answer(f"❌ Ошибка: {e}")
 
+
+# ================= CALLBACKS =================
 @dp.callback_query(F.data.startswith("reply_"))
 async def cb_reply(callback: CallbackQuery):
     if not is_mod(callback.from_user):
@@ -1169,11 +1313,13 @@ async def cb_reply(callback: CallbackQuery):
     )
     await callback.answer()
 
+
 @dp.callback_query(F.data == "suggest")
 async def cb_suggest(callback: CallbackQuery):
     pending_suggestion.add(callback.from_user.id)
     await callback.message.answer("💡 Напиши своё предложение следующим сообщением:")
     await callback.answer()
+
 
 @dp.callback_query(F.data == "settings")
 async def cb_settings(callback: CallbackQuery):
@@ -1182,6 +1328,7 @@ async def cb_settings(callback: CallbackQuery):
         return
     await callback.message.edit_reply_markup(reply_markup=settings_menu())
     await callback.answer()
+
 
 @dp.callback_query(F.data == "toggle_antispam")
 async def cb_toggle_antispam(callback: CallbackQuery):
@@ -1197,11 +1344,26 @@ async def cb_toggle_antispam(callback: CallbackQuery):
     await callback.message.edit_reply_markup(reply_markup=settings_menu())
     await callback.answer(f"Антиспам: {'ВКЛ' if ANTISPAM_ENABLED else 'ВЫКЛ'}")
 
+
+@dp.callback_query(F.data == "toggle_link")
+async def cb_toggle_link(callback: CallbackQuery):
+    global LINK_FILTER_ENABLED
+    if not is_mod(callback.from_user):
+        await callback.answer("Только для модераторов.", show_alert=True)
+        return
+
+    LINK_FILTER_ENABLED = not LINK_FILTER_ENABLED
+    await callback.message.edit_reply_markup(reply_markup=settings_menu())
+    await callback.answer(f"Фильтр ссылок: {'ВКЛ' if LINK_FILTER_ENABLED else 'ВЫКЛ'}")
+
+
 @dp.callback_query(F.data == "back_menu")
 async def cb_back_menu(callback: CallbackQuery):
     await callback.message.edit_reply_markup(reply_markup=main_menu())
     await callback.answer()
 
+
+# ================= НОВЫЕ УЧАСТНИКИ =================
 @dp.chat_member()
 async def on_new_member(event: ChatMemberUpdated):
     if event.new_chat_member.status == ChatMemberStatus.MEMBER:
@@ -1212,6 +1374,8 @@ async def on_new_member(event: ChatMemberUpdated):
             parse_mode="HTML"
         )
 
+
+# ================= ОСНОВНОЙ ОБРАБОТЧИК =================
 @dp.message(F.text)
 async def handle_text(message: Message):
     if message.from_user and message.from_user.is_bot:
@@ -1237,6 +1401,8 @@ async def handle_text(message: Message):
             "/предложение", "/идея", "/предложения", "/идеи",
             "/топ", "/top", "/автомуть", "/automute",
             "/антиспам", "/antispam",
+            "/warn", "/варн", "/unwarn", "/снятьварн", "/унварн",
+            "/clearwarns", "/очиститьварны", "/warns", "/варны",
             "/dice", "/dart", "/ball", "/football", "/bowling", "/slot"
         ]
         if not any(message.text.lower().startswith(cmd) for cmd in allowed):
@@ -1247,10 +1413,34 @@ async def handle_text(message: Message):
     if message.chat.type != "private" and message.from_user.username:
         USER_CACHE[message.from_user.username.lower()] = message.from_user.id
 
+    # --- АНТИСПАМ ---
     if message.chat.type != "private":
         if await handle_spam(message):
             return
 
+    # --- ФИЛЬТР ССЫЛОК (мут 24ч + удаление) ---
+    if message.chat.type != "private" and LINK_FILTER_ENABLED and not is_mod(message.from_user):
+        text_to_check = (message.text or "") + " " + (message.caption or "")
+        if has_link(text_to_check):
+            try:
+                await message.delete()
+            except Exception:
+                pass
+            ok = await mute_user(message.chat.id, user_id, LINK_MUTE_SECONDS)
+            if ok:
+                await message.answer(
+                    f"🚫 {html.quote(message.from_user.first_name)} замучен на 24 часа за ссылку. "
+                    f"Сообщение удалено.",
+                    parse_mode="HTML"
+                )
+            else:
+                await message.answer(
+                    f"⚠️ {html.quote(message.from_user.first_name)}, ссылки запрещены!",
+                    parse_mode="HTML"
+                )
+            return
+
+    # --- АВТОМУТ 18+ ---
     if message.chat.type != "private" and AUTO_MUTE_18 and not is_mod(message.from_user):
         caption = (message.caption or "").lower()
         if message.animation or message.video or message.photo or message.sticker:
@@ -1270,11 +1460,13 @@ async def handle_text(message: Message):
                 )
             return
 
+    # --- ПРЕДЛОЖЕНИЯ ---
     if user_id in pending_suggestion:
         pending_suggestion.discard(user_id)
         await handle_suggestion(message, message.text)
         return
 
+    # --- ОТВЕТ АДМИНА ---
     if user_id in pending_reply and is_mod(message.from_user):
         target_id = pending_reply.pop(user_id)
         try:
@@ -1366,10 +1558,14 @@ async def handle_text(message: Message):
                 parse_mode="HTML"
             )
 
+
+# ================= ЗАПУСК =================
 async def main():
     await bot.delete_webhook(drop_pending_updates=True)
+    asyncio.create_task(auto_remove_warns_task())
     print("Бот запущен...")
     await dp.start_polling(bot)
+
 
 if __name__ == "__main__":
     asyncio.run(main())
