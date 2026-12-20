@@ -26,7 +26,6 @@ MANAGER = "https://t.me/TTBUBLIKI"
 DATA_FILE = "data.json"
 STATS_FILE = "stats.json"
 
-# ================= РАНГИ =================
 RANKS = {
     6: "👑 Владыка YAMI",
     5: "💎 Заместитель",
@@ -36,12 +35,10 @@ RANKS = {
     1: "🍀 Наблюдатель",
 }
 
-# ================= 18+ =================
 AUTO_MUTE_18 = True
 MUTE_SECONDS = 86400
 BAD_WORDS = ["18+", "порно", "секс", "xxx", "nude", "эротика", "интим", "прон"]
 
-# ================= ФАЙЛЫ =================
 FILES = {
     "GL": {
         "32 APK": "https://t.me/pubgmobileapkobbofficial/28",
@@ -130,6 +127,7 @@ def save_data(data):
 
 DATA = load_data()
 
+# ================= СТАТИСТИКА =================
 def load_stats():
     if os.path.exists(STATS_FILE):
         try:
@@ -144,6 +142,14 @@ def save_stats(data):
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 STATS = load_stats()
+
+# Искусственно: у @yami_owner всегда 1 000 000 сообщений
+STATS["yami_owner_fake"] = {
+    "name": "YAMI",
+    "username": "yami_owner",
+    "messages": [],
+    "override": 1000000,
+}
 
 def record_message(user):
     uid = str(user.id)
@@ -169,9 +175,14 @@ def top_by_period(period: str, limit: int = 10):
 
     result = []
     for uid, info in STATS.items():
-        count = sum(1 for t in info["messages"] if t >= start)
-        if count > 0:
-            result.append((count, info["name"], info["username"]))
+        override = info.get("override")
+        if override:
+            result.append((override, info["name"], info["username"]))
+        else:
+            count = sum(1 for t in info["messages"] if t >= start)
+            if count > 0:
+                result.append((count, info["name"], info["username"]))
+
     result.sort(reverse=True)
     return result[:limit]
 
