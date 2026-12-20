@@ -7,8 +7,8 @@ from aiogram.types import (
 )
 
 # ================= НАСТРОЙКИ =================
-BOT_TOKEN = BOT_TOKEN = "9133950532:AAEJhUsYSTJMHBNoQhgkftKc-fQNFodf3SI"
-OWNER_ID = 123456789  # замени на свой ID (@userinfobot)
+BOT_TOKEN = "9133950532:AAEJhUsYSTJMHBNoQhgkftKc-fQNFodf3SI"
+OWNER_ID = 123456789  # замени на свой ID (@userinfobot), если хочешь получать вопросы
 
 CHANNEL = "https://t.me/pubgmobileapkobbofficial"
 CHAT = "https://t.me/+tAXgewTlgRQ5MWQy"
@@ -197,8 +197,8 @@ async def cmd_rules(message: Message):
         "Нарушение = бан."
     )
 
-# ================= ТЕКСТ =================
-@dp.message(F.text)
+# ================= ТЕКСТ (ТОЛЬКО НУЖНОЕ) =================
+@dp.message(F.text & (F.text.startswith("!") | F.text.startswith("/") | F.reply_to_message))
 async def handle_text(message: Message):
     user_id = message.from_user.id
     now = time.time()
@@ -242,26 +242,16 @@ async def handle_text(message: Message):
             await message.answer(answer, parse_mode="HTML", disable_web_page_preview=True)
             return
 
-    # Не понял
-    await message.answer(
-        "🤔 Не понял вопрос. Попробуй:\n"
-        "• <code>!гл</code>, <code>!вн</code>, <code>!кр</code>, <code>!лайт</code>, <code>!тв</code>\n"
-        "• «где скачать»\n"
-        "• «как установить»\n"
-        "• /versions — все APK и OBB",
-        reply_markup=main_menu(),
-        parse_mode="HTML"
-    )
-
-    # Переслать владельцу
-    if OWNER_ID:
-        try:
-            await bot.send_message(
-                OWNER_ID,
-                f"❓ Вопрос от {message.from_user.first_name} (@{message.from_user.username}):\n\n{message.text}"
-            )
-        except Exception:
-            pass
+    # Если написали с ! или /, но не поняли
+    if text.startswith("!") or text.startswith("/"):
+        await message.answer(
+            "🤔 Не понял. Попробуй:\n"
+            "• <code>!гл</code>, <code>!вн</code>, <code>!кр</code>, <code>!лайт</code>, <code>!тв</code>\n"
+            "• /versions — все APK и OBB",
+            reply_markup=main_menu(),
+            parse_mode="HTML"
+        )
+        return
 
 # ================= ЗАПУСК =================
 async def main():
