@@ -26,7 +26,6 @@ MANAGER = "https://t.me/TTBUBLIKI"
 DATA_FILE = "data.json"
 STATS_FILE = "stats.json"
 
-# ================= РАНГИ =================
 RANKS = {
     6: "👑 Владыка YAMI",
     5: "💎 Заместитель",
@@ -36,12 +35,10 @@ RANKS = {
     1: "🍀 Наблюдатель",
 }
 
-# ================= 18+ =================
 AUTO_MUTE_18 = True
 MUTE_SECONDS = 86400
 BAD_WORDS = ["18+", "порно", "секс", "xxx", "nude", "эротика", "интим", "прон"]
 
-# ================= ФАЙЛЫ =================
 FILES = {
     "GL": {
         "32 APK": "https://t.me/pubgmobileapkobbofficial/28",
@@ -115,6 +112,8 @@ def load_data():
                 for k, v in list(data["mods"].items()):
                     if isinstance(v, int):
                         data["mods"][k] = {"level": v, "name": ""}
+                    elif isinstance(v, dict):
+                        data["mods"][k]["level"] = int(v.get("level", 0))
                 return data
         except Exception:
             return DEFAULT_DATA.copy()
@@ -126,7 +125,6 @@ def save_data(data):
 
 DATA = load_data()
 
-# ================= СТАТИСТИКА =================
 def load_stats():
     if os.path.exists(STATS_FILE):
         try:
@@ -172,7 +170,6 @@ def top_by_period(period: str, limit: int = 10):
     result.sort(reverse=True)
     return result[:limit]
 
-# ================= УРОВНИ =================
 def get_mod_info(username: str):
     for u, info in DATA["mods"].items():
         if u.lower() == username.lower():
@@ -247,7 +244,6 @@ async def mute_user_24h(chat_id: int, user_id: int):
         print(f"MUTE ERROR: {e}")
         return False
 
-# ================= КЛАВИАТУРЫ =================
 def main_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📦 APK OBB", url=CHANNEL),
@@ -595,6 +591,30 @@ async def cmd_suggestions(message: Message):
 
     await message.answer(text, parse_mode="HTML")
 
+async def assign_rank(message: Message, level: int):
+    parts = message.text.split(maxsplit=2)
+    if len(parts) < 2:
+        await message.answer("Использование: /команда @username [Имя]")
+        return
+
+    username = parts[1].strip().lstrip("@").lower()
+    name = parts[2].strip() if len(parts) > 2 else ""
+
+    if level > 5:
+        await message.answer("❌ Максимальный уровень — 5.")
+        return
+
+    if get_level(message.from_user) <= level:
+        await message.answer("❌ Нельзя назначить уровень выше или равный своему.")
+        return
+
+    DATA["mods"][username] = {"level": level, "name": name}
+    save_data(DATA)
+
+    rank = RANKS.get(level, "—")
+    display = f"{html.quote(name)} (@{html.quote(username)})" if name else f"@{html.quote(username)}"
+    await message.answer(f"✅ {display} — {rank} (уровень {level}).", parse_mode="HTML")
+
 @dp.message(Command("addmod", "добавить"))
 async def cmd_addmod(message: Message):
     if not can_add_mods(message.from_user):
@@ -627,6 +647,46 @@ async def cmd_addmod(message: Message):
     rank = RANKS.get(level, "—")
     display = f"{html.quote(name)} (@{html.quote(username)})" if name else f"@{html.quote(username)}"
     await message.answer(f"✅ {display} — {rank} (уровень {level}).", parse_mode="HTML")
+
+@dp.message(Command("заместитель", "zam"))
+async def cmd_set_zam(message: Message):
+    if not can_add_mods(message.from_user):
+        await message.answer("❌ Только уровень 4+.")
+        return
+    if get_level(message.from_user) <= 5:
+        await message.answer("❌ Только владелец (6 ур.) может назначить заместителя.")
+        return
+    await assign_rank(message, 5)
+
+@dp.message(Command("старший", "star"))
+async def cmd_set_star(message: Message):
+    if not can_add_mods(message.from_user):
+        await message.answer("❌ Только уровень 4+.")
+        return
+    if get_level(message.from_user) <= 4:
+        await message.answer("❌ Нельзя назначить уровень выше или равный своему.")
+        return
+    await assign_rank(message, 4)
+
+@dp.message(Command("модератор", "moder"))
+async def cmd_set_moder(message: Message):
+    if not can_add_mods(message.from_user):
+        await message.answer("❌ Только уровень 4+.")
+        return
+    if get_level(message.from_user) <= 3:
+        await message.answer("❌ Нельзя назначить уровень выше или равный своему.")
+        return
+    await assign_rank(message, 3)
+
+@dp.message(Command("хелпер", "helper"))
+async def cmd_set_helper(message: Message):
+    if not can_add_mods(message.from_user):
+        await message.answer("❌ Только уровень 4+.")
+        return
+    if get_level(message.from_user) <= 2:
+        await message.answer("❌ Нельзя назначить уровень выше или равный своему.")
+        return
+    await assign_rank(message, 2)
 
 @dp.message(Command("delmod", "удалить"))
 async def cmd_delmod(message: Message):
@@ -987,6 +1047,8 @@ async def handle_text(message: Message):
             "/faq", "/частые", "/rules", "/правила",
             "/info", "/инфо", "/ping", "/пинг",
             "/вопросы", "/вопрос", "/addmod", "/добавить",
+            "/заместитель", "/zam", "/старший", "/star",
+            "/модератор", "/moder", "/хелпер", "/helper",
             "/delmod", "/удалить", "/mods", "/админы",
             "/setrules", "/задатьправила", "/setwelcome", "/задатьприветствие",
             "/mute", "/мут", "/unmute", "/размут",
