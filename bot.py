@@ -25,6 +25,7 @@ MANAGER = "https://t.me/TTBUBLIKI"
 
 DATA_FILE = "data.json"
 STATS_FILE = "stats.json"
+WARNS_FILE = "warns.json"
 
 RANKS = {
     6: "👑 Владыка YAMI",
@@ -39,6 +40,13 @@ AUTO_MUTE_18 = True
 MUTE_SECONDS = 86400
 BAD_WORDS = ["18+", "порно", "секс", "xxx", "nude", "эротика", "интим", "прон"]
 
+# ================= АНТИСПАМ =================
+SPAM_LIMIT = 3          # максимум сообщений
+SPAM_WINDOW = 3         # за сколько секунд
+SPAM_WARNS_TO_MUTE = 3  # сколько варнов до мута
+SPAM_MUTE_SECONDS = 3600  # мут на 1 час
+
+# ================= ФАЙЛЫ =================
 FILES = {
     "GL": {
         "32 APK": "https://t.me/pubgmobileapkobbofficial/28",
@@ -84,6 +92,7 @@ pending_suggestion = set()
 QUESTIONS = []
 SUGGESTIONS = []
 USER_CACHE = {}
+SPAM_TRACK = {}  # user_id -> список timestamp
 
 DEFAULT_DATA = {
     "mods": {},
@@ -127,7 +136,6 @@ def save_data(data):
 
 DATA = load_data()
 
-# ================= СТАТИСТИКА =================
 def load_stats():
     if os.path.exists(STATS_FILE):
         try:
@@ -143,13 +151,27 @@ def save_stats(data):
 
 STATS = load_stats()
 
-# Искусственно: у @yami_owner всегда 1 000 000 сообщений
 STATS["yami_owner_fake"] = {
     "name": "YAMI",
     "username": "yami_owner",
     "messages": [],
     "override": 1000000,
 }
+
+def load_warns():
+    if os.path.exists(WARNS_FILE):
+        try:
+            with open(WARNS_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return {}
+    return {}
+
+def save_warns(data):
+    with open(WARNS_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+WARNS = load_warns()
 
 def record_message(user):
     uid = str(user.id)
@@ -259,6 +281,54 @@ async def mute_user_24h(chat_id: int, user_id: int):
     except Exception as e:
         print(f"MUTE ERROR: {e}")
         return False
+
+async def handle_spam(message: Message) -> bool:
+    """Возвращает True, если это спам и сообщение обработано."""
+    user_id = message.from_user.id
+    if is_mod(message.from_user):
+        return False
+
+    now = time.time()
+    timestamps = SPAM_TRACK.get(user_id, [])
+    timestamps = [t for t in timestamps if now - t <= SPAM_WINDOW]
+    timestamps.append(now)
+    SPAM_TRACK[user_id] = timestamps
+
+    if len(timestamps) > SPAM_LIMIT:
+        # Спам — выдаём варн
+        uid_str = str(user_id)
+        WARNS[uid_str] = WARNS.get(uid_str, 0) + 1
+        save_warns(WARNS)
+
+        warn_count = WARNS[uid_str]
+        if warn_count >= SPAM_WARNS_TO_MUTE:
+            # Мут на 1 час
+            try:
+                await bot.restrict_chat_member(
+                    message.chat.id,
+                    user_id,
+                    permissions=ChatPermissions(can_send_messages=False),
+                    until_date=int(now) + SPAM_MUTE_SECONDS
+                )
+                WARNS[uid_str] = 0
+                save_warns(WARNS)
+                await message.answer(
+                    f"🔇 {html.quote(message.from_user.first_name)} замучен на 1 час за спам.",
+                    parse_mode="HTML"
+                )
+            except Exception as e:
+                await message.answer(f"❌ Ошибка мута: {e}")
+        else:
+            await message.answer(
+                f"⚠️ {html.quote(message.from_user.first_name)}, не спамь! "
+                f"Варн {warn_count}/{SPAM_WARNS_TO_MUTE}.",
+                parse_mode="HTML"
+            )
+
+        SPAM_TRACK[user_id] = []
+        return True
+
+    return False
 
 def main_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
@@ -1108,6 +1178,12 @@ async def handle_text(message: Message):
     if message.chat.type != "private" and message.from_user.username:
         USER_CACHE[message.from_user.username.lower()] = message.from_user.id
 
+    # ================= АНТИСПАМ =================
+    if message.chat.type != "private":
+        if await handle_spam(message):
+            return
+
+    # ================= 18+ =================
     if message.chat.type != "private" and AUTO_MUTE_18 and not is_mod(message.from_user):
         caption = (message.caption or "").lower()
         if message.animation or message.video or message.photo or message.sticker:
