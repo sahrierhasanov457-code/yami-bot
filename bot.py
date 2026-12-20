@@ -71,6 +71,7 @@ dp = Dispatcher()
 last_msg = {}
 COOLDOWN = 2
 pending_reply = {}
+pending_suggestion = set()
 QUESTIONS = []
 SUGGESTIONS = []
 
@@ -149,8 +150,9 @@ def main_menu():
          InlineKeyboardButton(text="💬 Чатик", url=CHAT)],
         [InlineKeyboardButton(text="📚 Туториалы", url=TUTORIALS),
          InlineKeyboardButton(text="🎮 Приватный софт", url=PRIVATE_SOFT)],
-        [InlineKeyboardButton(text="👑 Владелец", url=OWNER),
-         InlineKeyboardButton(text="🛡️ Менеджер", url=MANAGER)],
+        [InlineKeyboardButton(text="💡 Предложение", callback_data="suggest"),
+         InlineKeyboardButton(text="👑 Владелец", url=OWNER)],
+        [InlineKeyboardButton(text="🛡️ Менеджер", url=MANAGER)],
     ])
 
 def region_menu(region: str):
@@ -241,7 +243,7 @@ FAQ = {
     "тайвань": "🌏 TW — напиши <code>!тв</code>",
     "видео": "🎬 Видео-инструкции: /video",
     "туториал видео": "🎬 Видео: /video",
-    "предложение": "💡 Чтобы отправить предложение — напиши /предложение <текст>",
+    "предложение": "💡 Отправь предложение: /предложение <текст>",
     "улучшение": "💡 Идеи по улучшению: /предложение <текст>",
 }
 
@@ -389,10 +391,14 @@ async def cmd_questions(message: Message):
 async def cmd_suggestion(message: Message):
     parts = message.text.split(maxsplit=1)
     if len(parts) < 2:
-        await message.answer("💡 Напиши: /предложение <твой текст>")
+        pending_suggestion.add(message.from_user.id)
+        await message.answer("💡 Напиши своё предложение следующим сообщением:")
         return
 
     text = parts[1].strip()
+    await handle_suggestion(message, text)
+
+async def handle_suggestion(message: Message, text: str):
     SUGGESTIONS.append({
         "id": message.from_user.id,
         "name": message.from_user.first_name,
@@ -406,12 +412,13 @@ async def cmd_suggestion(message: Message):
             f"💡 <b>Предложение по улучшению</b>\n"
             f"👤 {message.from_user.first_name} (@{message.from_user.username})\n\n"
             f"{text}",
+            reply_markup=reply_kb(message.from_user.id),
             parse_mode="HTML"
         )
     except Exception:
         pass
 
-    await message.answer("✅ Спасибо! Твоё предложение отправлено администрации.")
+    await message.answer("✅ Спасибо! Предложение отправлено администрации.")
 
 @dp.message(Command("предложения", "идеи"))
 async def cmd_suggestions(message: Message):
@@ -608,6 +615,13 @@ async def cb_reply(callback: CallbackQuery):
     )
     await callback.answer()
 
+# ================= КНОПКА ПРЕДЛОЖЕНИЕ =================
+@dp.callback_query(F.data == "suggest")
+async def cb_suggest(callback: CallbackQuery):
+    pending_suggestion.add(callback.from_user.id)
+    await callback.message.answer("💡 Напиши своё предложение следующим сообщением:")
+    await callback.answer()
+
 # ================= ПРИВЕТСТВИЕ НОВЫХ =================
 @dp.chat_member()
 async def on_new_member(event: ChatMemberUpdated):
@@ -644,6 +658,12 @@ async def handle_text(message: Message):
             return
 
     user_id = message.from_user.id
+
+    # 2.5 Если пользователь сейчас пишет предложение
+    if user_id in pending_suggestion:
+        pending_suggestion.discard(user_id)
+        await handle_suggestion(message, message.text)
+        return
 
     # 3. Ответ админа пользователю
     if user_id in pending_reply and is_mod(message.from_user):
@@ -724,24 +744,4 @@ async def handle_text(message: Message):
             await bot.send_message(
                 MAIN_ADMIN,
                 question,
-                reply_markup=reply_kb(user_id),
-                parse_mode="HTML"
-            )
-            sent = True
-        except Exception:
-            pass
-
-        if sent:
-            await message.answer("📨 Вопрос отправлен администрации. Скоро ответят!")
-        else:
-            await message.answer(
-                "🤔 Не понял вопрос. Попробуй:\n"
-                "• <code>!гл</code>, <code>!вн</code>, <code>!кр</code>\n"
-                "• /versions\n"
-                "• /help",
-                parse_mode="HTML"
-            )
-
-# ================= ЗАПУСК =================
-async def main():
-    await bot.delete_webhook(drop_pending_up
+                reply_markup=reply_k
