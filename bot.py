@@ -14,7 +14,7 @@ from aiogram.types import ChatMemberUpdated
 
 # ================= НАСТРОЙКИ =================
 BOT_TOKEN = "9133950532:AAEJhUsYSTJMHBNoQhgkftKc-fQNFodf3SI"
-BOT_USERNAME = "YamiHelperRuBot"
+BOT_USERNAME = "YamiSupportBot"
 MAIN_ADMIN = 6651162202
 
 CHANNEL = "https://t.me/pubgmobileapkobbofficial"
@@ -111,18 +111,18 @@ DEFAULT_DATA = {
     "mods": {},
     "rules": (
         "📜 <b>Правила чата:</b>\n"
-        "▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n"
-        "1. Без спама и рекламы\n"
-        "2. Без оскорблений\n"
-        "3. Вопросы — по теме\n"
-        "4. Ссылки запрещены (мут 24ч)\n"
-        "▬▬▬▬▬▬▬▬▬▬▬▬▬▬"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        "1️⃣ Без спама и рекламы\n"
+        "2️⃣ Без оскорблений\n"
+        "3️⃣ Вопросы — по теме\n"
+        "4️⃣ Ссылки запрещены (мут 24ч)\n"
+        "━━━━━━━━━━━━━━━━━━━━"
     ),
     "welcome": (
         "👋 <b>Привет, {name}!</b>\n\n"
         "Добро пожаловать в <b>Chatik YAMI</b> 🎮\n\n"
         "📌 Навигация — в закреплённом сообщении.\n"
-        "❓ Вопросы — в личке боту @YamiHelperRuBot."
+        "❓ Вопросы — в личке боту @YamiSupportBot."
     ),
     "antispam": True,
 }
@@ -512,23 +512,23 @@ def reply_kb(user_id: int):
 FAQ = {
     "как установить": (
         "📦 <b>Как установить APK + OBB:</b>\n"
-        "▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
         "1️⃣ Скачай APK и OBB\n"
         "2️⃣ Установи APK\n"
         "3️⃣ Распакуй OBB в <code>Android/obb/</code>\n"
         "4️⃣ Запусти игру\n"
-        "▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
         "🎬 Видео: " + TUTORIALS
     ),
     "как скачать": "📥 Все версии в закрепе канала:\n" + CHANNEL,
     "где скачать": "📥 Все версии в закрепе канала:\n" + CHANNEL,
     "не работает": (
         "⚠️ <b>Проверь:</b>\n"
-        "▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
         "• OBB в <code>Android/obb/</code>\n"
         "• Версия APK = версии OBB\n"
         "• Достаточно места\n"
-        "▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
         "Не помогло? " + CHAT
     ),
     "вылетает": "⚠️ Попробуй переустановить APK и заново распаковать OBB. Если не помогло — напиши в чат: " + CHAT,
@@ -570,21 +570,27 @@ FAQ = {
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
     await message.answer(
-        "╔══════════════════════╗\n"
-        "║  🎮 <b>YAMI HELPER BOT</b>  ║\n"
-        "╚══════════════════════╝\n\n"
+        "╔══════════════════════════╗\n"
+        "║  🛡️ <b>YAMI SUPPORT</b>  🛡️  ║\n"
+        "╚══════════════════════════╝\n\n"
         f"👋 Привет, <b>{html.quote(message.from_user.first_name)}</b>!\n\n"
-        "🤖 Я — помощник канала <b>PUBG APK OBB</b>.\n\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "📦 <b>Что я умею:</b>\n"
-        "• Находить APK и OBB\n"
-        "• Давать инструкции\n"
-        "• Передавать вопросы админам\n"
-        "• Принимать предложения\n"
-        "• Показывать топ\n"
-        "• Выдавать и снимать варны\n"
-        "━━━━━━━━━━━━━━━━━━━━\n\n"
-        "👇 Выбирай раздел ниже",
+        "Я <b>Yami Support</b> — официальный помощник\n\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
+        "📦 <b>Находить APK и OBB</b>\n"
+        "     <code>!гл</code>  <code>!вн</code>  <code>!кр</code>  <code>!лайт</code>  <code>!тв</code>\n\n"
+        "📚 <b>Давать инструкции</b>\n"
+        "     «как установить»\n\n"
+        "❓ <b>Передавать вопросы администрации</b>\n\n"
+        "💡 <b>Принимать предложения</b>\n"
+        "     /предложение\n\n"
+        "🏆 <b>Показывать топ</b>\n"
+        "     /топ день | неделя | месяц\n\n"
+        "🚫 <b>Автомуть 18+</b>\n"
+        "     /автомуть вкл / выкл\n\n"
+        "⚠️ <b>Варны</b>\n"
+        "     /warn  /unwarn  /warns\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n\n"
+        "👇 <b>Выбирай раздел ниже</b>",
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
@@ -594,14 +600,14 @@ async def cmd_start(message: Message):
 async def cmd_help(message: Message):
     await message.answer(
         "❓ <b>Помощь</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
         "📦 <b>Поиск файлов:</b>\n"
         "• <code>!гл</code> — глобальная версия\n"
         "• <code>!вн</code> — Вьетнам\n"
         "• <code>!кр</code> — Корея/Япония\n"
         "• <code>!лайт</code> — лёгкая версия\n"
         "• <code>!тв</code> — Тайвань\n\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
         "📱 <b>Все версии:</b> /versions\n"
         "📚 <b>Инструкции:</b> /video\n"
         "💡 <b>Предложение:</b> /предложение\n"
@@ -612,8 +618,7 @@ async def cmd_help(message: Message):
         "👮 <b>Модераторы:</b> /модераторы\n"
         "📞 <b>Контакты:</b> /contacts\n"
         "📜 <b>Правила:</b> /rules\n"
-        "🎲 <b>Эмодзи:</b> /dice, /dart, /ball, /football, /bowling, /slot\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
         "❓ Не понял вопрос? Напиши обычными словами — передам админам.",
         reply_markup=main_menu(),
         parse_mode="HTML"
@@ -626,7 +631,7 @@ async def cmd_commands(message: Message):
 
     text = (
         "📖 <b>Все команды бота</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
         "🌐 <b>Общие (все пользователи):</b>\n"
         "• /start — запуск бота\n"
         "• /help — помощь\n"
@@ -640,13 +645,12 @@ async def cmd_commands(message: Message):
         "• /ping — проверка работы\n"
         "• /топ [день|неделя|месяц] — топ по сообщениям\n"
         "• /предложение — отправить идею\n"
-        "• /предложения — последние идеи (все)\n"
-        "• /вопросы — последние вопросы (все)\n"
-        "• /модераторы — список модераторов (все)\n"
+        "• /предложения — последние идеи\n"
+        "• /вопросы — последние вопросы\n"
+        "• /модераторы — список модераторов\n"
         "• /warns — посмотреть свои варны\n"
         "• /варнлист @user — варны юзера\n"
-        "• /dice /dart /ball /football /bowling /slot — эмодзи-игры\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
         "📦 <b>Быстрый поиск файлов:</b>\n"
         "• <code>!гл</code> — глобальная\n"
         "• <code>!вн</code> — Вьетнам\n"
@@ -658,7 +662,7 @@ async def cmd_commands(message: Message):
 
     if lvl >= 1:
         text += (
-            "\n━━━━━━━━━━━━━━━━━━━━\n"
+            "\n━━━━━━━━━━━━━━━━━━━━━━\n"
             "🍀 <b>Уровень 1+ (Наблюдатель):</b>\n"
             "• /mods — список админов\n"
             "• /антиспам вкл/выкл — антиспам\n"
@@ -667,7 +671,7 @@ async def cmd_commands(message: Message):
 
     if lvl >= 2:
         text += (
-            "\n━━━━━━━━━━━━━━━━━━━━\n"
+            "\n━━━━━━━━━━━━━━━━━━━━━━\n"
             "🌟 <b>Уровень 2+ (Помощник):</b>\n"
             "• /warn @user причина — выдать варн\n"
             "• /unwarn @user — снять 1 варн\n"
@@ -677,7 +681,7 @@ async def cmd_commands(message: Message):
 
     if lvl >= 3:
         text += (
-            "\n━━━━━━━━━━━━━━━━━━━━\n"
+            "\n━━━━━━━━━━━━━━━━━━━━━━\n"
             "⚡ <b>Уровень 3+ (Модератор):</b>\n"
             "• /бан @user — забанить\n"
             "• /разбан @user — разбанить\n"
@@ -686,7 +690,7 @@ async def cmd_commands(message: Message):
 
     if lvl >= 4:
         text += (
-            "\n━━━━━━━━━━━━━━━━━━━━\n"
+            "\n━━━━━━━━━━━━━━━━━━━━━━\n"
             "🔥 <b>Уровень 4+ (Старший модератор):</b>\n"
             "• /addmod @user [1-5] [Имя] — добавить админа\n"
             "• /delmod @user — удалить админа\n"
@@ -698,7 +702,7 @@ async def cmd_commands(message: Message):
 
     if lvl >= 5:
         text += (
-            "\n━━━━━━━━━━━━━━━━━━━━\n"
+            "\n━━━━━━━━━━━━━━━━━━━━━━\n"
             "💎 <b>Уровень 5+ (Заместитель):</b>\n"
             "• /заместитель @user — назначить замом (только владелец)\n"
             "• /setrules &lt;текст&gt; — изменить правила\n"
@@ -707,13 +711,13 @@ async def cmd_commands(message: Message):
 
     if lvl >= 6:
         text += (
-            "\n━━━━━━━━━━━━━━━━━━━━\n"
+            "\n━━━━━━━━━━━━━━━━━━━━━━\n"
             "👑 <b>Уровень 6 (Владыка YAMI):</b>\n"
             "• Все команды доступны\n"
         )
 
     text += (
-        "\n━━━━━━━━━━━━━━━━━━━━\n"
+        "\n━━━━━━━━━━━━━━━━━━━━━━\n"
         f"🎯 <b>Твой уровень:</b> {RANKS.get(lvl, 'Пользователь')} (ур. {lvl})"
     )
 
@@ -724,7 +728,7 @@ async def cmd_commands(message: Message):
 async def cmd_versions(message: Message):
     await message.answer(
         "📱 <b>Выбери версию PUBG (APK и OBB):</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━",
+        "━━━━━━━━━━━━━━━━━━━━━━",
         reply_markup=versions_menu(),
         parse_mode="HTML"
     )
@@ -734,7 +738,7 @@ async def cmd_versions(message: Message):
 async def cmd_video(message: Message):
     await message.answer(
         "🎬 <b>Видео-инструкции:</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
         "Выбери, что посмотреть 👇",
         reply_markup=video_menu(),
         parse_mode="HTML"
@@ -745,7 +749,7 @@ async def cmd_video(message: Message):
 async def cmd_contacts(message: Message):
     await message.answer(
         "📞 <b>Контакты</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
         "👑 Владелец: @yami_owner\n"
         "🛡️ Менеджер: @TTBUBLIKI\n"
         "💬 Чат: " + CHAT + "\n"
@@ -759,7 +763,7 @@ async def cmd_contacts(message: Message):
 async def cmd_faq(message: Message):
     await message.answer(
         "❓ <b>Частые вопросы</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
         "• как установить\n"
         "• где скачать\n"
         "• не работает\n"
@@ -780,10 +784,11 @@ async def cmd_rules(message: Message):
 async def cmd_info(message: Message):
     await message.answer(
         "🤖 <b>О боте</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "Я — помощник канала <b>PUBG APK OBB</b>.\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
+        "Я — <b>Yami Support</b>, официальный помощник\n"
+        "канала <b>PUBG APK OBB</b>.\n\n"
         "Помогаю найти APK и OBB для разных регионов PUBG.\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
         "📢 Канал: " + CHANNEL,
         reply_markup=main_menu(),
         parse_mode="HTML"
@@ -876,7 +881,7 @@ async def cmd_top(message: Message):
         await message.answer(f"📊 Пока нет данных для топа {label}.")
         return
 
-    text = f"🏆 <b>Топ по сообщениям {label}:</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+    text = f"🏆 <b>Топ по сообщениям {label}:</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
     medals = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"]
     for i, (count, name, username) in enumerate(top, 1):
         medal = medals[i-1] if i <= len(medals) else f"{i}."
@@ -885,59 +890,28 @@ async def cmd_top(message: Message):
     await message.answer(text, parse_mode="HTML")
 
 
-@dp.message(Command("dice"))
-async def cmd_dice(message: Message):
-    await message.answer_dice(emoji="🎲")
-
-
-@dp.message(Command("dart"))
-async def cmd_dart(message: Message):
-    await message.answer_dice(emoji="🎯")
-
-
-@dp.message(Command("ball"))
-async def cmd_ball(message: Message):
-    await message.answer_dice(emoji="🏀")
-
-
-@dp.message(Command("football"))
-async def cmd_football(message: Message):
-    await message.answer_dice(emoji="⚽")
-
-
-@dp.message(Command("bowling"))
-async def cmd_bowling(message: Message):
-    await message.answer_dice(emoji="🎳")
-
-
-@dp.message(Command("slot"))
-async def cmd_slot(message: Message):
-    await message.answer_dice(emoji="🎰")
-
-
 # ================= ВОПРОСЫ / ПРЕДЛОЖЕНИЯ — ДОСТУПНЫ ВСЕМ =================
 @dp.message(Command("вопросы", "вопрос"))
 async def cmd_questions(message: Message):
-    # Доступно ВСЕМ пользователям
     if not QUESTIONS:
         await message.answer(
             "📭 <b>Вопросов пока нет.</b>\n"
-            "━━━━━━━━━━━━━━━━━━━━\n"
-            "Задай свой вопрос в личке боту: @YamiHelperRuBot",
+            "━━━━━━━━━━━━━━━━━━━━━━\n"
+            "Задай свой вопрос в личке боту: @YamiSupportBot",
             parse_mode="HTML"
         )
         return
 
     text = (
         "📋 <b>Последние вопросы:</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
     )
     for q in QUESTIONS[-10:]:
         username = f"@{html.quote(q['username'])}" if q.get("username") else "без @"
         text += (
             f"👤 <b>{html.quote(q['name'])}</b> ({username})\n"
             f"💬 {html.quote(q['text'])}\n"
-            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━\n"
         )
 
     await message.answer(text, parse_mode="HTML")
@@ -955,7 +929,7 @@ async def handle_suggestion(message: Message, text: str):
         await bot.send_message(
             MAIN_ADMIN,
             f"💡 <b>Предложение по улучшению</b>\n"
-            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━\n"
             f"👤 {html.quote(message.from_user.first_name)} (@{html.quote(message.from_user.username or '')})\n\n"
             f"{html.quote(text)}",
             reply_markup=reply_kb(message.from_user.id),
@@ -966,7 +940,7 @@ async def handle_suggestion(message: Message, text: str):
 
     await message.answer(
         "✅ <b>Спасибо!</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
         "Предложение отправлено администрации.",
         parse_mode="HTML"
     )
@@ -979,7 +953,7 @@ async def cmd_suggestion(message: Message):
         pending_suggestion.add(message.from_user.id)
         await message.answer(
             "💡 <b>Отправь своё предложение</b>\n"
-            "━━━━━━━━━━━━━━━━━━━━\n"
+            "━━━━━━━━━━━━━━━━━━━━━━\n"
             "Напиши его следующим сообщением:",
             parse_mode="HTML"
         )
@@ -991,11 +965,10 @@ async def cmd_suggestion(message: Message):
 
 @dp.message(Command("предложения", "идеи"))
 async def cmd_suggestions(message: Message):
-    # Доступно ВСЕМ пользователям
     if not SUGGESTIONS:
         await message.answer(
             "📭 <b>Предложений пока нет.</b>\n"
-            "━━━━━━━━━━━━━━━━━━━━\n"
+            "━━━━━━━━━━━━━━━━━━━━━━\n"
             "Отправь своё: /предложение &lt;текст&gt;",
             parse_mode="HTML"
         )
@@ -1003,14 +976,14 @@ async def cmd_suggestions(message: Message):
 
     text = (
         "💡 <b>Последние предложения:</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
     )
     for s in SUGGESTIONS[-10:]:
         username = f"@{html.quote(s['username'])}" if s.get("username") else "без @"
         text += (
             f"👤 <b>{html.quote(s['name'])}</b> ({username})\n"
             f"💬 {html.quote(s['text'])}\n"
-            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━\n"
         )
 
     await message.answer(text, parse_mode="HTML")
@@ -1018,7 +991,6 @@ async def cmd_suggestions(message: Message):
 
 @dp.message(Command("модераторы", "модеры", "moders"))
 async def cmd_moderators(message: Message):
-    # Доступно ВСЕМ пользователям — публичный список модераторов
     if not DATA["mods"]:
         await message.answer(
             "👮 <b>Модераторов пока нет.</b>",
@@ -1028,7 +1000,7 @@ async def cmd_moderators(message: Message):
 
     text = (
         "👮 <b>Команда модераторов</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
     )
     sorted_mods = sorted(
         DATA["mods"].items(),
@@ -1202,7 +1174,7 @@ async def cmd_mods(message: Message):
         await message.answer("👮 Админов/модеров пока нет.")
         return
 
-    text = "👮 <b>Список админов/модеров:</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+    text = "👮 <b>Список админов/модеров:</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
     sorted_mods = sorted(
         DATA["mods"].items(),
         key=lambda x: int(x[1].get("level", 0)),
@@ -1305,7 +1277,7 @@ async def cmd_warn(message: Message):
 
     await message.answer(
         f"⚠️ <b>Варн выдан</b>\n"
-        f"━━━━━━━━━━━━━━━━━━━━\n"
+        f"━━━━━━━━━━━━━━━━━━━━━━\n"
         f"👤 {html.quote(str(target_name))}\n"
         f"📝 Причина: {html.quote(reason)}\n"
         f"📌 Всего варнов: <b>{count}</b>\n"
@@ -1331,7 +1303,7 @@ async def cmd_unwarn(message: Message):
     left = len(get_user_warns(target_id))
     text = (
         f"✅ <b>Варн снят</b>\n"
-        f"━━━━━━━━━━━━━━━━━━━━\n"
+        f"━━━━━━━━━━━━━━━━━━━━━━\n"
         f"👤 {html.quote(str(target_name))}\n"
     )
     if reason:
@@ -1370,7 +1342,7 @@ async def cmd_warns_list(message: Message):
 
     text = (
         f"📋 <b>Варны {html.quote(str(target_name))}:</b>\n"
-        f"━━━━━━━━━━━━━━━━━━━━\n"
+        f"━━━━━━━━━━━━━━━━━━━━━━\n"
     )
     for i, w in enumerate(warns, 1):
         t = time.strftime("%d.%m.%Y %H:%M", time.localtime(w["time"]))
@@ -1379,7 +1351,7 @@ async def cmd_warns_list(message: Message):
             f"<b>{i}.</b> {t}\n"
             f"   📝 {html.quote(w.get('reason', '—'))}\n"
             f"   👮 Модератор: {html.quote(str(mod_name))}\n"
-            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━\n"
         )
 
     await message.answer(text, parse_mode="HTML")
@@ -1495,7 +1467,7 @@ async def cb_suggest(callback: CallbackQuery):
     pending_suggestion.add(callback.from_user.id)
     await callback.message.answer(
         "💡 <b>Предложение</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "━━━━━━━━━━━━━━━━━━━━━━\n"
         "Напиши своё предложение следующим сообщением:",
         parse_mode="HTML"
     )
@@ -1605,8 +1577,7 @@ async def handle_text(message: Message):
             "/антиспам", "/antispam",
             "/warn", "/варн", "/unwarn", "/снятьварн", "/унварн",
             "/clearwarns", "/очиститьварны", "/warns", "/варны",
-            "/варнлист", "/warnlist",
-            "/dice", "/dart", "/ball", "/football", "/bowling", "/slot"
+            "/варнлист", "/warnlist"
         ]
         if not any(message.text.lower().startswith(cmd) for cmd in allowed):
             return
@@ -1734,7 +1705,7 @@ async def handle_text(message: Message):
 
         question = (
             f"❓ <b>Вопрос от пользователя</b>\n"
-            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━\n"
             f"👤 {html.quote(message.from_user.first_name)} (@{html.quote(message.from_user.username or '')})\n\n"
             f"{html.quote(message.text)}"
         )
@@ -1754,7 +1725,7 @@ async def handle_text(message: Message):
         if sent:
             await message.answer(
                 "📨 <b>Вопрос отправлен!</b>\n"
-                "━━━━━━━━━━━━━━━━━━━━\n"
+                "━━━━━━━━━━━━━━━━━━━━━━\n"
                 "Администрация скоро ответит.",
                 parse_mode="HTML"
             )
@@ -1772,7 +1743,7 @@ async def handle_text(message: Message):
 async def main():
     await bot.delete_webhook(drop_pending_updates=True)
     asyncio.create_task(auto_remove_warns_task())
-    print("🤖 Бот запущен...")
+    print("🛡️ Yami Support запущен...")
     await dp.start_polling(bot)
 
 
