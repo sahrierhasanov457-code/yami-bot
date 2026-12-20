@@ -72,11 +72,11 @@ last_msg = {}
 COOLDOWN = 2
 pending_reply = {}
 QUESTIONS = []
+SUGGESTIONS = []
 
 # ================= ХРАНЕНИЕ =================
 DEFAULT_DATA = {
-    # username -> {"level": int, "name": str}
-    "mods": {},
+    "mods": {},  # username -> {"level": int, "name": str}
     "rules": (
         "📜 <b>Правила чата:</b>\n"
         "1. Без спама и рекламы\n"
@@ -99,7 +99,6 @@ def load_data():
                 data = json.load(f)
                 if "mods" not in data:
                     data["mods"] = {}
-                # миграция со старого формата {username: level} на {username: {level, name}}
                 for k, v in list(data["mods"].items()):
                     if isinstance(v, int):
                         data["mods"][k] = {"level": v, "name": ""}
@@ -242,6 +241,8 @@ FAQ = {
     "тайвань": "🌏 TW — напиши <code>!тв</code>",
     "видео": "🎬 Видео-инструкции: /video",
     "туториал видео": "🎬 Видео: /video",
+    "пожелание": "💡 Чтобы отправить пожелание — напиши /пожелание <текст>",
+    "идея": "💡 Отправь идею: /пожелание <текст>",
 }
 
 # ================= КОМАНДЫ =================
@@ -254,6 +255,7 @@ async def cmd_start(message: Message):
         "📦 Находить APK и OBB — напиши <code>!гл</code>, <code>!вн</code>, <code>!кр</code>, <code>!лайт</code> или <code>!тв</code>\n"
         "📚 Давать инструкции — напиши «как установить»\n"
         "❓ Передавать вопросы администрации\n"
+        "💡 Принимать пожелания — /пожелание <текст>\n"
         "🎲 Кидать анимированные эмодзи — /dice, /dart, /ball\n\n"
         "Выбирай раздел ниже 👇",
         reply_markup=main_menu(),
@@ -273,6 +275,7 @@ async def cmd_help(message: Message):
         "• <code>!тв</code> — Тайвань\n\n"
         "📱 <b>Все версии сразу:</b> /versions\n"
         "📚 <b>Инструкции:</b> /video\n"
+        "💡 <b>Пожелание/идея:</b> /пожелание <текст>\n"
         "📞 <b>Контакты:</b> /contacts\n"
         "📜 <b>Правила:</b> /rules\n"
         "🎲 <b>Анимированные эмодзи:</b> /dice, /dart, /ball, /football, /bowling, /slot\n\n"
@@ -377,6 +380,56 @@ async def cmd_questions(message: Message):
             f"👤 {q['name']} ({username})\n"
             f"🆔 <code>{q['id']}</code>\n"
             f"💬 {q['text']}\n\n"
+        )
+
+    await message.answer(text, parse_mode="HTML")
+
+# ================= ПОЖЕЛАНИЯ =================
+@dp.message(Command("пожелание", "идея"))
+async def cmd_suggestion(message: Message):
+    parts = message.text.split(maxsplit=1)
+    if len(parts) < 2:
+        await message.answer("💡 Напиши: /пожелание <твой текст>")
+        return
+
+    text = parts[1].strip()
+    SUGGESTIONS.append({
+        "id": message.from_user.id,
+        "name": message.from_user.first_name,
+        "username": message.from_user.username,
+        "text": text,
+    })
+
+    # пересылаем главному админу
+    try:
+        await bot.send_message(
+            MAIN_ADMIN,
+            f"💡 <b>Пожелание/идея от пользователя</b>\n"
+            f"👤 {message.from_user.first_name} (@{message.from_user.username})\n\n"
+            f"{text}",
+            parse_mode="HTML"
+        )
+    except Exception:
+        pass
+
+    await message.answer("✅ Спасибо! Твоё пожелание отправлено администрации.")
+
+@dp.message(Command("пожелания", "идеи"))
+async def cmd_suggestions(message: Message):
+    if not is_mod(message.from_user):
+        await message.answer("❌ Только для модераторов.")
+        return
+
+    if not SUGGESTIONS:
+        await message.answer("📭 Пожеланий пока нет.")
+        return
+
+    text = "💡 <b>Последние пожелания:</b>\n\n"
+    for s in SUGGESTIONS[-20:]:
+        username = f"@{s['username']}" if s.get("username") else "без @"
+        text += (
+            f"👤 {s['name']} ({username})\n"
+            f"💬 {s['text']}\n\n"
         )
 
     await message.answer(text, parse_mode="HTML")
@@ -585,6 +638,7 @@ async def handle_text(message: Message):
             "/delmod", "/удалить", "/mods", "/админы",
             "/setrules", "/задатьправила", "/setwelcome", "/задатьприветствие",
             "/mute", "/мут", "/unmute", "/размут",
+            "/пожелание", "/идея", "/пожелания", "/идеи",
             "/dice", "/dart", "/ball", "/football", "/bowling", "/slot"
         ]
         if not any(message.text.lower().startswith(cmd) for cmd in allowed):
@@ -693,7 +747,4 @@ async def handle_text(message: Message):
 async def main():
     await bot.delete_webhook(drop_pending_updates=True)
     print("Бот запущен...")
-    await dp.start_polling(bot)
-
-if __name__ == "__main__":
-    asyncio.run(main())
+    await dp.start_p
