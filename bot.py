@@ -670,7 +670,13 @@ async def cmd_mods(message: Message):
         return
 
     text = "👮 <b>Список админов/модеров:</b>\n\n"
-    for u, info in DATA["mods"].items():
+    sorted_mods = sorted(
+        DATA["mods"].items(),
+        key=lambda x: int(x[1].get("level", 0)),
+        reverse=True
+    )
+
+    for u, info in sorted_mods:
         name = info.get("name", "")
         lvl = info.get("level", 0)
         rank = RANKS.get(lvl, "—")
@@ -678,6 +684,7 @@ async def cmd_mods(message: Message):
             text += f"• <b>{html.quote(name)}</b> (@{html.quote(u)}) — {rank}\n"
         else:
             text += f"• @{html.quote(u)} — {rank}\n"
+
     await message.answer(text, parse_mode="HTML")
 
 @dp.message(Command("setrules", "задатьправила"))
