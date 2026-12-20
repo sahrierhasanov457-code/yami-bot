@@ -126,13 +126,11 @@ SPAM_TRACK = {}
 DEFAULT_DATA = {
     "mods": {},
     "rules": (
-        "📜 <b>Правила чата:</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━━━\n"
+        "📜 <b>Правила чата:</b>\n\n"
         "1️⃣ Без спама и рекламы\n"
         "2️⃣ Без оскорблений\n"
         "3️⃣ Вопросы — по теме\n"
-        "4️⃣ Ссылки запрещены (мут 24ч)\n"
-        "━━━━━━━━━━━━━━━━━━━━"
+        "4️⃣ Ссылки запрещены (мут 24ч)"
     ),
     "welcome": (
         "👋 <b>Привет, {name}!</b>\n\n"
@@ -160,14 +158,9 @@ def save_json(path, data):
 
 
 DATA = load_json(DATA_FILE, DEFAULT_DATA.copy())
-if "mods" not in DATA:
-    DATA["mods"] = {}
-if "antispam" not in DATA:
-    DATA["antispam"] = True
-if "rules" not in DATA:
-    DATA["rules"] = DEFAULT_DATA["rules"]
-if "welcome" not in DATA:
-    DATA["welcome"] = DEFAULT_DATA["welcome"]
+for k, v in [("mods", {}), ("antispam", True), ("rules", DEFAULT_DATA["rules"]), ("welcome", DEFAULT_DATA["welcome"])]:
+    if k not in DATA:
+        DATA[k] = v
 for k, v in list(DATA["mods"].items()):
     if isinstance(v, int):
         DATA["mods"][k] = {"level": v, "name": ""}
@@ -188,8 +181,6 @@ for _k, _v in list(WARNS.items()):
     if isinstance(_v, int):
         WARNS[_k] = [{"reason": "Спам/нарушение (старый варн)", "time": time.time(), "mod": 0, "mod_name": "Система"}] * _v
 save_json(WARNS_FILE, WARNS)
-
-ORIG_NICKS = {}
 
 
 def save_data(): save_json(DATA_FILE, DATA)
@@ -357,42 +348,24 @@ def format_vip_card(user_id: int, username: str = "", first_name: str = "") -> s
     else:
         progress_line = "`██████████` <b>100%</b>"
     username_str = f"@{html.quote(username)}" if username else "—"
-    title_line = f"\n   🏷 Титул: <b>{html.quote(vip.get('title', '—'))}</b>" if vip.get("title") else ""
+    title_line = f"\n🏷 <b>Титул:</b> {html.quote(vip.get('title', '—'))}" if vip.get("title") else ""
     return (
-        "╔══════════════════════════════╗\n"
-        "║   💎  <b>Y A M I   V I P</b>  💎   ║\n"
-        "╚══════════════════════════════╝\n\n"
+        f"💎 <b>YAMI VIP</b>\n\n"
         f"👤 <b>{html.quote(name)}</b>\n"
-        f"📛 {username_str}  •  🆔 <code>{user_id}</code>\n\n"
-        "┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n"
-        "┃  🎖  <b>СТАТУС</b>\n"
-        "┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n"
-        f"   {info['emoji']} <b>{info['name']}</b>\n"
-        f"   {rank_line}{title_line}\n\n"
-        "┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n"
-        "┃  ⏰  <b>СРОК ДЕЙСТВИЯ</b>\n"
-        "┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n"
-        f"   📅 Выдан:  <b>{since}</b>\n"
-        f"   📅 До:     <b>{expires_str}</b>\n"
-        f"   {time_left}\n"
-        f"   {progress_line}\n\n"
-        "┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n"
-        "┃  💬  <b>АКТИВНОСТЬ</b>\n"
-        "┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n"
-        f"   📊 Всего:    <b>{msg_total}</b> сообщ.\n"
-        f"   📅 За день:   <b>{msgs_day}</b>\n"
-        f"   📆 За неделю: <b>{msgs_week}</b>\n"
-        f"   🗓 За месяц:  <b>{msgs_month}</b>\n\n"
-        "┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n"
-        "┃  ⚠️  <b>НАРУШЕНИЯ</b>\n"
-        "┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n"
-        f"   📝 Варнов: <b>{warns_count}</b>\n\n"
-        "┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n"
-        "┃  👮  <b>ВЫДАЛ VIP</b>\n"
-        "┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n"
-        f"   {html.quote(vip.get('mod_name', '—'))}\n\n"
-        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        "✨ <i>Спасибо за поддержку YAMI!</i>"
+        f"📛 {username_str} • 🆔 <code>{user_id}</code>\n\n"
+        f"🎖 <b>Статус:</b> {info['emoji']} {info['name']}\n"
+        f"👑 <b>Ранг:</b> {rank_line}{title_line}\n\n"
+        f"⏰ <b>Срок действия:</b>\n"
+        f"📅 Выдан: {since}\n"
+        f"📅 До: {expires_str}\n"
+        f"{time_left}\n"
+        f"{progress_line}\n\n"
+        f"💬 <b>Активность:</b>\n"
+        f"📊 Всего: {msg_total}\n"
+        f"📅 День: {msgs_day} • 📆 Неделя: {msgs_week} • 🗓 Месяц: {msgs_month}\n\n"
+        f"📝 <b>Варнов:</b> {warns_count}\n"
+        f"👮 <b>Выдал VIP:</b> {html.quote(vip.get('mod_name', '—'))}\n\n"
+        f"✨ <i>Спасибо за поддержку YAMI!</i>"
     )
 
 
@@ -612,20 +585,20 @@ async def check_auto_vip(user, chat_id: int = None):
         try:
             await bot.send_message(
                 chat_id,
-                f"🎉 <b>ПОЗДРАВЛЯЕМ!</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
+                f"🎉 <b>ПОЗДРАВЛЯЕМ!</b>\n\n"
                 f"👤 <b>{html.quote(name)}</b> достиг <b>{AUTO_VIP_MESSAGES}</b> сообщений!\n\n"
                 f"{info['emoji']} <b>VIP {info['name']}</b> на <b>{AUTO_VIP_DAYS} дн.</b>\n"
-                f"━━━━━━━━━━━━━━━━━━━━━━\n📋 Карточка: <code>/myvip</code>",
+                f"📋 Карточка: <code>/myvip</code>",
                 parse_mode="HTML"
             )
         except Exception: pass
     try:
         await bot.send_message(
             user.id,
-            f"🎉 <b>Ты получил VIP!</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"🎉 <b>Ты получил VIP!</b>\n\n"
             f"За <b>{AUTO_VIP_MESSAGES}</b> сообщений в чате YAMI\n"
             f"тебе выдан {info['emoji']} <b>VIP {info['name']}</b> на <b>{AUTO_VIP_DAYS} дн.</b>\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━\n📋 Проверь: /myvip",
+            f"📋 Проверь: /myvip",
             parse_mode="HTML"
         )
     except Exception: pass
@@ -723,16 +696,16 @@ def reply_kb(user_id: int):
 
 FAQ = {
     "как установить": (
-        "📦 <b>Как установить APK + OBB:</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
-        "1️⃣ Скачай APK и OBB\n2️⃣ Установи APK\n3️⃣ Распакуй OBB в <code>Android/obb/</code>\n4️⃣ Запусти игру\n"
-        "━━━━━━━━━━━━━━━━━━━━━━\n🎬 Видео: " + TUTORIALS
+        "📦 <b>Как установить APK + OBB:</b>\n\n"
+        "1️⃣ Скачай APK и OBB\n2️⃣ Установи APK\n3️⃣ Распакуй OBB в <code>Android/obb/</code>\n4️⃣ Запусти игру\n\n"
+        "🎬 Видео: " + TUTORIALS
     ),
     "как скачать": "📥 Все версии в закрепе канала:\n" + CHANNEL,
     "где скачать": "📥 Все версии в закрепе канала:\n" + CHANNEL,
     "не работает": (
-        "⚠️ <b>Проверь:</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
-        "• OBB в <code>Android/obb/</code>\n• Версия APK = версии OBB\n• Достаточно места\n"
-        "━━━━━━━━━━━━━━━━━━━━━━\nНе помогло? " + CHAT
+        "⚠️ <b>Проверь:</b>\n\n"
+        "• OBB в <code>Android/obb/</code>\n• Версия APK = версии OBB\n• Достаточно места\n\n"
+        "Не помогло? " + CHAT
     ),
     "вылетает": "⚠️ Попробуй переустановить APK и заново распаковать OBB. Если не помогло — напиши в чат: " + CHAT,
     "лагает": "📱 Попробуй снизить настройки графики, закрыть фоновые приложения или перезагрузить телефон.",
@@ -775,25 +748,20 @@ async def cmd_start(message: Message):
     vip_line = ""
     if vip:
         info = get_vip_level_info(vip)
-        vip_line = f"{info['emoji']} <b>VIP {info['name']}</b>\n\n"
+        vip_line = f"\n{info['emoji']} <b>VIP {info['name']}</b>"
     await message.answer(
-        "╔══════════════════════════╗\n"
-        "║  🛡️ <b>YAMI SUPPORT</b>  🛡️  ║\n"
-        "╚══════════════════════════╝\n\n"
-        f"👋 Привет, <b>{html.quote(message.from_user.first_name)}</b>!\n{vip_line}"
-        "Я <b>Yami Support</b> — официальный помощник\n\n"
-        "━━━━━━━━━━━━━━━━━━━━━━\n"
-        "📦 <b>Находить APK и OBB</b>\n"
-        "     <code>!гл</code>  <code>!вн</code>  <code>!кр</code>  <code>!лайт</code>  <code>!тв</code>\n\n"
-        "📚 <b>Давать инструкции</b>\n     «как установить»\n\n"
-        "❓ <b>Передавать вопросы администрации</b>\n\n"
-        "💡 <b>Принимать предложения</b>\n     /предложение\n\n"
-        "🏆 <b>Показывать топ</b>\n     /топ день | неделя | месяц\n\n"
-        "🚫 <b>Автомуть 18+</b>\n     /автомуть вкл / выкл\n\n"
-        "⚠️ <b>Варны</b>\n     /warn  /unwarn  /warns\n\n"
-        "💎 <b>VIP-статус</b>\n     /myvip  /viplist  /viptop\n"
-        "━━━━━━━━━━━━━━━━━━━━━━\n\n"
-        "👇 <b>Выбирай раздел ниже</b>",
+        f"🛡️ <b>YAMI SUPPORT</b>\n\n"
+        f"👋 Привет, <b>{html.quote(message.from_user.first_name)}</b>!{vip_line}\n\n"
+        f"Я <b>Yami Support</b> — официальный помощник.\n\n"
+        f"📦 <b>APK и OBB:</b> <code>!гл</code> <code>!вн</code> <code>!кр</code> <code>!лайт</code> <code>!тв</code>\n"
+        f"📚 <b>Инструкции:</b> «как установить»\n"
+        f"❓ <b>Вопросы:</b> в личке боту\n"
+        f"💡 <b>Предложения:</b> /предложение\n"
+        f"🏆 <b>Топ:</b> /топ день | неделя | месяц\n"
+        f"🚫 <b>Автомуть 18+:</b> /автомуть вкл / выкл\n"
+        f"⚠️ <b>Варны:</b> /warn /unwarn /warns\n"
+        f"💎 <b>VIP:</b> /myvip /viplist /viptop\n\n"
+        f"👇 Выбирай раздел ниже",
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
@@ -802,22 +770,30 @@ async def cmd_start(message: Message):
 @dp.message(Command("help", "помощь"))
 async def cmd_help(message: Message):
     await message.answer(
-        "❓ <b>Помощь</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
-        "📦 <b>Поиск файлов:</b>\n"
-        "• <code>!гл</code> — глобальная версия\n• <code>!вн</code> — Вьетнам\n"
-        "• <code>!кр</code> — Корея/Япония\n• <code>!лайт</code> — лёгкая версия\n• <code>!тв</code> — Тайвань\n\n"
-        "━━━━━━━━━━━━━━━━━━━━━━\n"
-        "📱 <b>Все версии:</b> /versions\n📚 <b>Инструкции:</b> /video\n"
-        "💡 <b>Предложение:</b> /предложение\n🏆 <b>Топ:</b> /топ день, /топ неделя, /топ месяц\n"
-        "🚫 <b>Автомуть 18+:</b> /автомуть вкл/выкл\n"
-        "⚠️ <b>Варны:</b> /warn, /unwarn, /warns, /варнлист\n"
-        "💎 <b>VIP:</b> /vip, /unvip, /myvip, /viplist, /viptop\n"
-        "📊 <b>Профиль:</b> /profile (или «Кто я»)\n🔹 <b>РП-команды:</b> /mrp\n"
-        "👥 <b>Кружки:</b> /circles\n🔖 <b>Закладки:</b> /bookmarks\n🏆 <b>Награды:</b> /rewards\n"
-        "📖 <b>Все команды:</b> /команды\n👮 <b>Модераторы:</b> /модераторы\n"
-        "📞 <b>Контакты:</b> /contacts\n📜 <b>Правила:</b> /rules\n"
-        "━━━━━━━━━━━━━━━━━━━━━━\n"
-        "❓ Не понял вопрос? Напиши обычными словами — передам админам.",
+        f"❓ <b>Помощь</b>\n\n"
+        f"📦 <b>Поиск файлов:</b>\n"
+        f"• <code>!гл</code> — глобальная версия\n"
+        f"• <code>!вн</code> — Вьетнам\n"
+        f"• <code>!кр</code> — Корея/Япония\n"
+        f"• <code>!лайт</code> — лёгкая версия\n"
+        f"• <code>!тв</code> — Тайвань\n\n"
+        f"📱 <b>Все версии:</b> /versions\n"
+        f"📚 <b>Инструкции:</b> /video\n"
+        f"💡 <b>Предложение:</b> /предложение\n"
+        f"🏆 <b>Топ:</b> /топ день, /топ неделя, /топ месяц\n"
+        f"🚫 <b>Автомуть 18+:</b> /автомуть вкл/выкл\n"
+        f"⚠️ <b>Варны:</b> /warn, /unwarn, /warns, /варнлист\n"
+        f"💎 <b>VIP:</b> /vip, /unvip, /myvip, /viplist, /viptop\n"
+        f"📊 <b>Профиль:</b> /profile (или «Кто я»)\n"
+        f"🔹 <b>РП-команды:</b> /mrp\n"
+        f"👥 <b>Кружки:</b> /circle\n"
+        f"🔖 <b>Закладки:</b> /bookmark\n"
+        f"🏆 <b>Награды:</b> /rewards\n"
+        f"📖 <b>Все команды:</b> /команды\n"
+        f"👮 <b>Модераторы:</b> /модераторы\n"
+        f"📞 <b>Контакты:</b> /contacts\n"
+        f"📜 <b>Правила:</b> /rules\n\n"
+        f"❓ Не понял вопрос? Напиши обычными словами — передам админам.",
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
@@ -827,69 +803,69 @@ async def cmd_help(message: Message):
 async def cmd_commands(message: Message):
     lvl = get_level(message.from_user)
     text = (
-        "📖 <b>Все команды бота</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
-        "🌐 <b>Общие (все пользователи):</b>\n"
-        "• /start — запуск бота\n• /help — помощь\n• /команды — список команд\n"
-        "• /versions — версии APK/OBB\n• /video — видео-инструкции\n• /contacts — контакты\n"
-        "• /faq — частые вопросы\n• /rules — правила чата\n• /info — о боте\n• /ping — проверка работы\n"
-        "• /топ [день|неделя|месяц] — топ по сообщениям\n• /предложение — отправить идею\n"
-        "• /предложения — последние идеи\n• /вопросы — последние вопросы\n"
-        "• /модераторы — список модераторов\n• /warns — посмотреть свои варны\n"
-        "• /варнлист @user — варны юзера\n• /profile — профиль (или «Кто я»)\n"
-        "• /rewards — награды\n• /circles — кружки\n• /bookmarks — закладки\n"
-        "• /rep + / - — репутация (в reply)\n• /myvip — моя VIP-карточка\n"
-        "• /viplist — список VIP\n• /viptop — VIP-топ по активности\n"
-        "• /mrp — личные РП-команды (VIP)\n• /vipnick — значок в нике (VIP)\n"
-        "━━━━━━━━━━━━━━━━━━━━━━\n"
-        "📦 <b>Быстрый поиск файлов:</b>\n"
-        "• <code>!гл</code> — глобальная\n• <code>!вн</code> — Вьетнам\n• <code>!кр</code> — Корея\n"
-        "• <code>!лайт</code> — лайт\n• <code>!тв</code> — Тайвань\n• <code>!видео</code> — видео\n"
+        f"📖 <b>Все команды</b>\n\n"
+        f"🌐 <b>Общие:</b>\n"
+        f"• /start /help /команды\n"
+        f"• /versions /video /contacts /faq /rules /info /ping\n"
+        f"• /топ [день|неделя|месяц]\n"
+        f"• /предложение /предложения\n"
+        f"• /вопросы /модераторы\n"
+        f"• /warns /варнлист @user\n"
+        f"• /profile /rewards\n"
+        f"• /circle /bookmarks\n"
+        f"• /rep + / - (в reply)\n"
+        f"• /myvip /viplist /viptop\n"
+        f"• /mrp /vipnick (VIP)\n\n"
+        f"📦 <b>Поиск файлов:</b>\n"
+        f"• <code>!гл</code> <code>!вн</code> <code>!кр</code> <code>!лайт</code> <code>!тв</code> <code>!видео</code>\n"
     )
     if lvl >= 1:
-        text += ("\n━━━━━━━━━━━━━━━━━━━━━━\n🍀 <b>Уровень 1+ (Наблюдатель):</b>\n"
-                 "• /mods — список админов\n• /антиспам вкл/выкл — антиспам\n• /автомуть вкл/выкл — автомут 18+\n")
+        text += f"\n🍀 <b>Уровень 1+:</b>\n• /mods\n• /антиспам вкл/выкл\n• /автомуть вкл/выкл\n"
     if lvl >= 2:
-        text += ("\n━━━━━━━━━━━━━━━━━━━━━━\n🌟 <b>Уровень 2+ (Помощник):</b>\n"
-                 "• /warn @user причина — выдать варн\n• /unwarn @user — снять 1 варн\n"
-                 "• /mute @user — мут 24ч\n• /unmute @user — размут\n")
+        text += f"\n🌟 <b>Уровень 2+:</b>\n• /warn @user причина\n• /unwarn @user\n• /mute @user\n• /unmute @user\n"
     if lvl >= 3:
-        text += ("\n━━━━━━━━━━━━━━━━━━━━━━\n⚡ <b>Уровень 3+ (Модератор):</b>\n"
-                 "• /бан @user — забанить\n• /разбан @user — разбанить\n• /кик @user — кикнуть\n")
+        text += f"\n⚡ <b>Уровень 3+:</b>\n• /бан @user\n• /разбан @user\n• /кик @user\n"
     if lvl >= 4:
-        text += ("\n━━━━━━━━━━━━━━━━━━━━━━\n🔥 <b>Уровень 4+ (Старший модератор):</b>\n"
-                 "• /addmod @user [1-5] [Имя] — добавить админа\n• /delmod @user — удалить админа\n"
-                 "• /хелпер @user — назначить помощником\n• /модератор @user — назначить модером\n"
-                 "• /старший @user — назначить старшим\n• /clearwarns @user — снять все варны\n"
-                 "• /vip @user [дней] [уровень] — выдать VIP\n• /unvip @user — снять VIP\n")
+        text += f"\n🔥 <b>Уровень 4+:</b>\n• /addmod @user [1-5] [Имя]\n• /delmod @user\n• /хелпер /модератор /старший\n• /clearwarns @user\n• /vip @user [дней] [уровень]\n• /unvip @user\n"
     if lvl >= 5:
-        text += ("\n━━━━━━━━━━━━━━━━━━━━━━\n💎 <b>Уровень 5+ (Заместитель):</b>\n"
-                 "• /заместитель @user — назначить замом (только владелец)\n"
-                 "• /setrules &lt;текст&gt; — изменить правила\n• /setwelcome &lt;текст&gt; — изменить приветствие\n")
+        text += f"\n💎 <b>Уровень 5+:</b>\n• /заместитель @user\n• /setrules &lt;текст&gt;\n• /setwelcome &lt;текст&gt;\n"
     if lvl >= 6:
-        text += "\n━━━━━━━━━━━━━━━━━━━━━━\n👑 <b>Уровень 6 (Владыка YAMI):</b>\n• Все команды доступны\n"
-    text += (f"\n━━━━━━━━━━━━━━━━━━━━━━\n🎯 <b>Твой уровень:</b> {RANKS.get(lvl, 'Пользователь')} (ур. {lvl})\n"
-             f"🎁 <b>Авто-VIP:</b> {AUTO_VIP_MESSAGES} сообщений = VIP на {AUTO_VIP_DAYS} дн.")
+        text += f"\n👑 <b>Уровень 6:</b> все команды\n"
+    text += f"\n🎯 <b>Твой уровень:</b> {RANKS.get(lvl, 'Пользователь')} (ур. {lvl})\n🎁 <b>Авто-VIP:</b> {AUTO_VIP_MESSAGES} сообщений = VIP на {AUTO_VIP_DAYS} дн."
     await message.answer(text, parse_mode="HTML")
 
 
 @dp.message(Command("versions", "версии"))
 async def cmd_versions(message: Message):
-    await message.answer("📱 <b>Выбери версию PUBG (APK и OBB):</b>\n━━━━━━━━━━━━━━━━━━━━━━", reply_markup=versions_menu(), parse_mode="HTML")
+    await message.answer("📱 <b>Выбери версию PUBG (APK и OBB):</b>", reply_markup=versions_menu(), parse_mode="HTML")
 
 
 @dp.message(Command("video", "видео"))
 async def cmd_video(message: Message):
-    await message.answer("🎬 <b>Видео-инструкции:</b>\n━━━━━━━━━━━━━━━━━━━━━━\nВыбери, что посмотреть 👇", reply_markup=video_menu(), parse_mode="HTML")
+    await message.answer("🎬 <b>Видео-инструкции:</b>\nВыбери, что посмотреть 👇", reply_markup=video_menu(), parse_mode="HTML")
 
 
 @dp.message(Command("contacts", "контакты"))
 async def cmd_contacts(message: Message):
-    await message.answer("📞 <b>Контакты</b>\n━━━━━━━━━━━━━━━━━━━━━━\n👑 Владелец: @yami_owner\n🛡️ Менеджер: @TTBUBLIKI\n💬 Чат: " + CHAT + "\n📢 Канал: " + CHANNEL, reply_markup=main_menu(), parse_mode="HTML")
+    await message.answer(
+        f"📞 <b>Контакты</b>\n\n"
+        f"👑 Владелец: @yami_owner\n"
+        f"🛡️ Менеджер: @TTBUBLIKI\n"
+        f"💬 Чат: {CHAT}\n"
+        f"📢 Канал: {CHANNEL}",
+        reply_markup=main_menu(),
+        parse_mode="HTML"
+    )
 
 
 @dp.message(Command("faq", "частые"))
 async def cmd_faq(message: Message):
-    await message.answer("❓ <b>Частые вопросы</b>\n━━━━━━━━━━━━━━━━━━━━━━\n• как установить\n• где скачать\n• не работает\n• приватный софт\n• туториалы\n• реклама\n• бан", parse_mode="HTML")
+    await message.answer(
+        f"❓ <b>Частые вопросы</b>\n\n"
+        f"• как установить\n• где скачать\n• не работает\n"
+        f"• приватный софт\n• туториалы\n• реклама\n• бан",
+        parse_mode="HTML"
+    )
 
 
 @dp.message(Command("rules", "правила"))
@@ -899,7 +875,14 @@ async def cmd_rules(message: Message):
 
 @dp.message(Command("info", "инфо"))
 async def cmd_info(message: Message):
-    await message.answer("🤖 <b>О боте</b>\n━━━━━━━━━━━━━━━━━━━━━━\nЯ — <b>Yami Support</b>, официальный помощник канала <b>PUBG APK OBB</b>.\n\nПомогаю найти APK и OBB для разных регионов PUBG.\n━━━━━━━━━━━━━━━━━━━━━━\n📢 Канал: " + CHANNEL, reply_markup=main_menu(), parse_mode="HTML")
+    await message.answer(
+        f"🤖 <b>О боте</b>\n\n"
+        f"Я — <b>Yami Support</b>, официальный помощник канала <b>PUBG APK OBB</b>.\n"
+        f"Помогаю найти APK и OBB для разных регионов PUBG.\n\n"
+        f"📢 Канал: {CHANNEL}",
+        reply_markup=main_menu(),
+        parse_mode="HTML"
+    )
 
 
 @dp.message(Command("ping", "пинг"))
@@ -915,7 +898,7 @@ async def cmd_automute(message: Message):
         return
     parts = message.text.split()
     if len(parts) < 2:
-        await message.answer(f"🔧 <b>Автомуть 18+</b>: {'🟢 ВКЛ' if AUTO_MUTE_18 else '🔴 ВЫКЛ'}\nИспользование: /автомуть вкл / выкл", parse_mode="HTML")
+        await message.answer(f"🔧 <b>Автомуть 18+:</b> {'🟢 ВКЛ' if AUTO_MUTE_18 else '🔴 ВЫКЛ'}\nИспользование: /автомуть вкл / выкл", parse_mode="HTML")
         return
     arg = parts[1].lower()
     if arg in ("вкл", "on", "1", "true"):
@@ -936,7 +919,7 @@ async def cmd_antispam(message: Message):
         return
     parts = message.text.split()
     if len(parts) < 2:
-        await message.answer(f"🛡 <b>Антиспам</b>: {'🟢 ВКЛ' if ANTISPAM_ENABLED else '🔴 ВЫКЛ'}\nИспользование: /антиспам вкл / выкл", parse_mode="HTML")
+        await message.answer(f"🛡 <b>Антиспам:</b> {'🟢 ВКЛ' if ANTISPAM_ENABLED else '🔴 ВЫКЛ'}\nИспользование: /антиспам вкл / выкл", parse_mode="HTML")
         return
     arg = parts[1].lower()
     if arg in ("вкл", "on", "1", "true"):
@@ -965,7 +948,7 @@ async def cmd_top(message: Message):
     if not top:
         await message.answer(f"📊 Пока нет данных для топа {label}.")
         return
-    text = f"🏆 <b>Топ по сообщениям {label}:</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
+    text = f"🏆 <b>Топ по сообщениям {label}:</b>\n\n"
     medals = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"]
     for i, (count, name, username, uid) in enumerate(top, 1):
         medal = medals[i-1] if i <= len(medals) else f"{i}."
@@ -980,7 +963,7 @@ async def cmd_viptop(message: Message):
     if not top:
         await message.answer("💎 <b>VIP-пользователей пока нет.</b>", parse_mode="HTML")
         return
-    text = "🏆 <b>VIP-ТОП по сообщениям</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
+    text = "🏆 <b>VIP-ТОП по сообщениям</b>\n\n"
     medals = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"]
     for i, (count, name, username, uid) in enumerate(top, 1):
         medal = medals[i-1] if i <= len(medals) else f"{i}."
@@ -1021,27 +1004,20 @@ async def cmd_profile(message: Message):
     vip_line = ""
     if vip:
         info = get_vip_level_info(vip)
-        vip_line = f"{info['emoji']} <b>VIP {info['name']}</b>\n"
+        vip_line = f"\n{info['emoji']} <b>VIP {info['name']}</b>"
     chart = build_activity_chart(target.id)
     text = (
-        "╔══════════════════════════════╗\n"
-        "║   📊  <b>Y A M I  P R O F I L E</b>  📊   ║\n"
-        "╚══════════════════════════════╝\n\n"
+        f"📊 <b>Профиль</b>\n\n"
         f"👤 <b>{html.quote(target.first_name)}</b>\n"
-        f"📛 @{html.quote(target.username or '—')}  •  🆔 <code>{target.id}</code>\n\n"
-        "┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n┃  🎖  <b>СТАТУС</b>\n┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n"
-        f"   {rank}\n{vip_line}\n"
-        "┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n┃  ⭐  <b>РЕПУТАЦИЯ</b>\n┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n"
-        f"   ✨ <b>{rep}</b>  |  💬 <b>{total_msgs}</b>\n\n"
-        "┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n┃  📅  <b>АКТИВНОСТЬ</b>\n┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n"
-        f"   🆕 Первое появление: <b>{first_str}</b>\n"
-        f"   🕐 Последний актив: <b>{last_str}</b>\n"
-        f"   📊 За день: <b>{msgs_today}</b>\n"
-        f"   📆 За неделю: <b>{msgs_week}</b>\n"
-        f"   🗓 За месяц: <b>{msgs_month}</b>\n\n"
-        "┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n┃  📈  <b>ГРАФИК (7 дней)</b>\n┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n"
-        f"<code>{chart}</code>\n"
-        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        f"📛 @{html.quote(target.username or '—')} • 🆔 <code>{target.id}</code>\n\n"
+        f"🎖 <b>Статус:</b> {rank}{vip_line}\n"
+        f"⭐ <b>Репутация:</b> {rep} • 💬 <b>Сообщений:</b> {total_msgs}\n\n"
+        f"📅 <b>Активность:</b>\n"
+        f"🆕 Первое появление: {first_str}\n"
+        f"🕐 Последний актив: {last_str}\n"
+        f"📊 День: {msgs_today} • 📆 Неделя: {msgs_week} • 🗓 Месяц: {msgs_month}\n\n"
+        f"📈 <b>График за 7 дней:</b>\n"
+        f"<code>{chart}</code>"
     )
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📖 Описание", callback_data=f"prof_desc_{target.id}"),
@@ -1062,35 +1038,37 @@ async def cb_profile_buttons(callback: CallbackQuery):
         prof = get_profile(target_id)
         desc = prof.get("desc", "") or "<i>Описание пока не заполнено.</i>"
         await callback.message.answer(
-            f"📖 <b>Описание профиля</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"👤 <b>{html.quote(callback.from_user.first_name)}</b>\n📝 {desc}\n\n"
-            f"✏️ Заполнить: <code>/setdesc текст</code>", parse_mode="HTML"
+            f"📖 <b>Описание профиля</b>\n\n"
+            f"👤 <b>{html.quote(callback.from_user.first_name)}</b>\n"
+            f"📝 {desc}\n\n"
+            f"✏️ Заполнить: <code>/setdesc текст</code>",
+            parse_mode="HTML"
         )
     elif action == "rewards":
         await callback.answer()
         rewards = get_rewards(target_id)
-        text = "🏆 <b>Награды</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
+        text = "🏆 <b>Награды</b>\n\n"
         text += "📭 Пока нет наград. Активничай!" if not rewards else "\n".join(f"{e} {n}" for e, n in rewards)
         await callback.message.answer(text, parse_mode="HTML")
     elif action == "circles":
         await callback.answer()
         my = [name for name, c in CIRCLES.items() if target_id in c.get("members", [])]
-        text = "👥 <b>Кружки</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
+        text = "👥 <b>Кружки</b>\n\n"
         if not my: text += "📭 Пока не состоит в кружках.\n"
         else:
             for name in my: text += f"• <b>{html.quote(name)}</b> — {len(CIRCLES[name]['members'])} участн.\n"
-        text += "━━━━━━━━━━━━━━━━━━━━━━\n📌 Создать: /circle создать название"
+        text += "\n📌 Создать: /circle создать название"
         await callback.message.answer(text, parse_mode="HTML")
     elif action == "bookmarks":
         await callback.answer()
         bms = BOOKMARKS.get(str(target_id), [])
-        text = "📌 <b>Закладки</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
+        text = "📌 <b>Закладки</b>\n\n"
         if not bms: text += "📭 Закладок пока нет.\n"
         else:
             for i, b in enumerate(bms[-10:], 1):
                 t = time.strftime("%d.%m.%Y", time.localtime(b["time"]))
                 text += f"{i}. {t} — {html.quote(b['text'])}\n"
-        text += "━━━━━━━━━━━━━━━━━━━━━━\n🔖 Добавить: /bookmark текст"
+        text += "\n🔖 Добавить: /bookmark текст"
         await callback.message.answer(text, parse_mode="HTML")
 
 
@@ -1134,7 +1112,7 @@ async def cmd_rep(message: Message):
 async def cmd_rewards(message: Message):
     target = message.reply_to_message.from_user if message.reply_to_message else message.from_user
     rewards = get_rewards(target.id)
-    text = f"🏆 <b>Награды {html.quote(target.first_name)}</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
+    text = f"🏆 <b>Награды {html.quote(target.first_name)}</b>\n\n"
     text += "📭 Пока нет наград. Активничай!" if not rewards else "\n".join(f"{e} {n}" for e, n in rewards)
     await message.answer(text, parse_mode="HTML")
 
@@ -1143,14 +1121,21 @@ async def cmd_rewards(message: Message):
 async def cmd_circle(message: Message):
     parts = message.text.split(maxsplit=3)
     if len(parts) < 2:
-        await message.answer("👥 <b>Кружки</b>\n━━━━━━━━━━━━━━━━━━━━━━\n• <code>/circle список</code> — все кружки\n• <code>/circle создать название [описание]</code>\n• <code>/circle вступить название</code>\n• <code>/circle выйти название</code>", parse_mode="HTML")
+        await message.answer(
+            "👥 <b>Кружки</b>\n\n"
+            "• <code>/circle список</code> — все кружки\n"
+            "• <code>/circle создать название [описание]</code>\n"
+            "• <code>/circle вступить название</code>\n"
+            "• <code>/circle выйти название</code>",
+            parse_mode="HTML"
+        )
         return
     action = parts[1].lower()
     if action in ("список", "list"):
         if not CIRCLES:
             await message.answer("📭 Кружков пока нет.")
             return
-        text = "👥 <b>Все кружки</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
+        text = "👥 <b>Все кружки</b>\n\n"
         for name, c in CIRCLES.items(): text += f"• <b>{html.quote(name)}</b> — {len(c['members'])} участн.\n"
         await message.answer(text, parse_mode="HTML")
         return
@@ -1183,7 +1168,7 @@ async def cmd_circle(message: Message):
 async def cmd_bookmark(message: Message):
     parts = message.text.split(maxsplit=1)
     if len(parts) < 2:
-        await message.answer("🔖 <b>Закладка</b>\n━━━━━━━━━━━━━━━━━━━━━━\n• <code>/bookmark текст</code> — добавить\n• <code>/bookmarks</code> — список", parse_mode="HTML")
+        await message.answer("🔖 <b>Закладка</b>\n\n• <code>/bookmark текст</code> — добавить\n• <code>/bookmarks</code> — список", parse_mode="HTML")
         return
     add_bookmark(message.from_user.id, parts[1].strip())
     await message.answer("✅ Закладка добавлена.")
@@ -1195,7 +1180,7 @@ async def cmd_bookmarks(message: Message):
     if not bms:
         await message.answer("📭 Закладок пока нет.")
         return
-    text = "📌 <b>Твои закладки</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
+    text = "📌 <b>Твои закладки</b>\n\n"
     for i, b in enumerate(bms[-20:], 1):
         t = time.strftime("%d.%m.%Y %H:%M", time.localtime(b["time"]))
         text += f"{i}. {t} — {html.quote(b['text'])}\n"
@@ -1217,7 +1202,13 @@ async def cmd_vip(message: Message):
         if len(parts) > 2: level_arg = parts[2].strip()
     else:
         if len(parts) < 2:
-            await message.answer("⚠️ Использование: <code>/vip @username [дней] [уровень]</code>\nПример: <code>/vip @user 30 gold</code>\nУровни: bronze, silver, gold, diamond, legend\nИли ответь на сообщение: <code>/vip 30</code>", parse_mode="HTML")
+            await message.answer(
+                "⚠️ Использование: <code>/vip @username [дней] [уровень]</code>\n"
+                "Пример: <code>/vip @user 30 gold</code>\n"
+                "Уровни: bronze, silver, gold, diamond, legend\n"
+                "Или ответь на сообщение: <code>/vip 30</code>",
+                parse_mode="HTML"
+            )
             return
         arg = parts[1].strip()
         if arg.isdigit():
@@ -1240,15 +1231,19 @@ async def cmd_vip(message: Message):
         days = int(days_arg)
     days = max(1, min(days, 3650))
     level = DEFAULT_VIP
-    if level_arg and level_arg.lower() in VIP_LEVELS: level = level_arg.lower()
+    if level_arg and level_arg.lower() in VIP_LEVELS:
+        level = level_arg.lower()
     name = target_name or f"ID {target_id}"
     add_vip(target_id, level, name, days, message.from_user.id, message.from_user.first_name or "—")
     info = VIP_LEVELS.get(level, VIP_LEVELS[DEFAULT_VIP])
     await message.answer(
-        f"💎 <b>VIP выдан</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"👤 {html.quote(str(name))}\n{info['emoji']} <b>{info['name']}</b>\n"
-        f"📅 Срок: <b>{days} дн.</b>\n👮 Выдал: {html.quote(message.from_user.first_name or '—')}\n"
-        f"━━━━━━━━━━━━━━━━━━━━━━\n📋 Карточка: <code>/myvip</code>", parse_mode="HTML"
+        f"💎 <b>VIP выдан</b>\n\n"
+        f"👤 <b>{html.quote(str(name))}</b>\n"
+        f"{info['emoji']} {info['name']}\n"
+        f"📅 Срок: <b>{days} дн.</b>\n"
+        f"👮 Выдал: {html.quote(message.from_user.first_name or '—')}\n\n"
+        f"📋 Карточка: <code>/myvip</code>",
+        parse_mode="HTML"
     )
 
 
@@ -1269,7 +1264,12 @@ async def cmd_unvip(message: Message):
 async def cmd_myvip(message: Message):
     vip = get_vip(message.from_user.id)
     if not vip:
-        await message.answer("💎 <b>У тебя нет VIP-статуса</b>\n━━━━━━━━━━━━━━━━━━━━━━\nVIP выдаётся администрацией за активность.\n" + f"🎁 Или автоматически за <b>{AUTO_VIP_MESSAGES}</b> сообщений!", parse_mode="HTML")
+        await message.answer(
+            f"💎 <b>У тебя нет VIP-статуса</b>\n\n"
+            f"VIP выдаётся администрацией за активность.\n"
+            f"🎁 Или автоматически за <b>{AUTO_VIP_MESSAGES}</b> сообщений!",
+            parse_mode="HTML"
+        )
         return
     card = format_vip_card(message.from_user.id, username=message.from_user.username or "", first_name=message.from_user.first_name or "")
     await message.answer(card, parse_mode="HTML")
@@ -1280,7 +1280,7 @@ async def cmd_viplist(message: Message):
     if not VIP:
         await message.answer("💎 <b>VIP-пользователей пока нет.</b>", parse_mode="HTML")
         return
-    text = "💎 <b>VIP-пользователи Yami Support</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
+    text = "💎 <b>VIP-пользователи Yami Support</b>\n\n"
     active = 0
     for uid, vip in sorted(VIP.items(), key=lambda x: x[1].get("expires", 0)):
         info = get_vip_level_info(vip)
@@ -1289,11 +1289,11 @@ async def cmd_viplist(message: Message):
         name = vip.get("name", f"ID {uid}")
         expires = vip.get("expires", 0)
         left_str = f"⏳ {max(0, int((expires - time.time()) / 86400))} дн." if expires else "♾ Навсегда"
-        text += f"{info['emoji']} <b>{html.quote(name)}</b>\n   {left_str}\n"
+        text += f"{info['emoji']} <b>{html.quote(name)}</b> — {left_str}\n"
     if active == 0:
         await message.answer("💎 <b>Активных VIP нет.</b>", parse_mode="HTML")
         return
-    text += f"━━━━━━━━━━━━━━━━━━━━━━\n👥 Всего VIP: <b>{active}</b>"
+    text += f"\n👥 Всего VIP: <b>{active}</b>"
     await message.answer(text, parse_mode="HTML")
 
 
@@ -1304,14 +1304,20 @@ async def cmd_vipnick(message: Message):
         return
     parts = message.text.split()
     if len(parts) < 2:
-        await message.answer("💎 <b>Значок в нике</b>\n━━━━━━━━━━━━━━━━━━━━━━\n• <code>/vipnick start</code> — 💎 в начало\n• <code>/vipnick end</code> — 💎 в конец\n• <code>/vipnick off</code> — убрать\n⚠️ Требуются права администратора в чате.", parse_mode="HTML")
+        await message.answer(
+            "💎 <b>Значок в нике</b>\n\n"
+            "• <code>/vipnick start</code> — 💎 в начало\n"
+            "• <code>/vipnick end</code> — 💎 в конец\n"
+            "• <code>/vipnick off</code> — убрать",
+            parse_mode="HTML"
+        )
         return
     arg = parts[1].lower()
     if arg not in ("start", "end", "off"):
         await message.answer("Использование: /vipnick start | end | off")
         return
     set_nick_emoji(message.from_user.id, arg)
-    await message.answer(f"✅ Значок в нике: <b>{arg}</b>\n⚠️ Для отображения значка нужно сменить ник вручную или через админ-бота.", parse_mode="HTML")
+    await message.answer(f"✅ Значок в нике: <b>{arg}</b>", parse_mode="HTML")
 
 
 @dp.message(Command("mrp"))
@@ -1323,9 +1329,9 @@ async def cmd_mrp(message: Message):
     if len(parts) < 2:
         my = [(k, v) for k, v in MRP.items() if v.get("owner") == message.from_user.id]
         if not my:
-            await message.answer("📭 <b>У тебя нет личных РП-команд.</b>\n━━━━━━━━━━━━━━━━━━━━━━\nСоздай: <code>/mrp создать название текст</code>", parse_mode="HTML")
+            await message.answer("📭 <b>У тебя нет личных РП-команд.</b>\n\nСоздай: <code>/mrp создать название текст</code>", parse_mode="HTML")
             return
-        text = "📋 <b>Твои РП-команды:</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
+        text = "📋 <b>Твои РП-команды:</b>\n\n"
         for name, info in my: text += f"• <code>{html.quote(name)}</code> — {html.quote(info.get('text', '—'))}\n"
         await message.answer(text, parse_mode="HTML")
         return
@@ -1350,7 +1356,13 @@ async def cmd_mrp(message: Message):
         else:
             await message.answer("❌ Такой РП-команды нет.")
         return
-    await message.answer("📖 <b>МРП-команды</b>\n━━━━━━━━━━━━━━━━━━━━━━\n• <code>/mrp</code> — список\n• <code>/mrp создать название текст</code>\n• <code>/mrp удалить название</code>", parse_mode="HTML")
+    await message.answer(
+        "📖 <b>МРП-команды</b>\n\n"
+        "• <code>/mrp</code> — список\n"
+        "• <code>/mrp создать название текст</code>\n"
+        "• <code>/mrp удалить название</code>",
+        parse_mode="HTML"
+    )
 
 
 @dp.message(Command("title", "титул"))
@@ -1386,19 +1398,24 @@ async def cmd_viroll(message: Message):
     winner_uid, winner = random.choice(active)
     name = winner.get("name", f"ID {winner_uid}")
     info = get_vip_level_info(winner)
-    await message.answer(f"🎲 <b>VIP-Розыгрыш!</b>\n━━━━━━━━━━━━━━━━━━━━━━\n🎉 Победитель: <b>{html.quote(name)}</b>\n{info['emoji']} <b>{info['name']}</b>\n━━━━━━━━━━━━━━━━━━━━━━\n✨ Поздравляем!", parse_mode="HTML")
+    await message.answer(
+        f"🎲 <b>VIP-Розыгрыш!</b>\n\n"
+        f"🎉 Победитель: <b>{html.quote(name)}</b>\n"
+        f"{info['emoji']} {info['name']}\n\n✨ Поздравляем!",
+        parse_mode="HTML"
+    )
 
 
 @dp.message(Command("вопросы", "вопрос"))
 async def cmd_questions(message: Message):
     if not QUESTIONS:
-        await message.answer("📭 <b>Вопросов пока нет.</b>\n━━━━━━━━━━━━━━━━━━━━━━\nЗадай свой вопрос в личке боту: @YamiSupportBot", parse_mode="HTML")
+        await message.answer("📭 <b>Вопросов пока нет.</b>\n\nЗадай свой вопрос в личке боту: @YamiSupportBot", parse_mode="HTML")
         return
-    text = "📋 <b>Последние вопросы:</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
+    text = "📋 <b>Последние вопросы:</b>\n\n"
     for q in QUESTIONS[-10:]:
         username = f"@{html.quote(q['username'])}" if q.get("username") else "без @"
         vip_mark = " 💎" if is_vip(q.get("id", 0)) else ""
-        text += f"👤 <b>{html.quote(q['name'])}</b>{vip_mark} ({username})\n💬 {html.quote(q['text'])}\n━━━━━━━━━━━━━━━━━━━━━━\n"
+        text += f"👤 <b>{html.quote(q['name'])}</b>{vip_mark} ({username})\n💬 {html.quote(q['text'])}\n\n"
     await message.answer(text, parse_mode="HTML")
 
 
@@ -1406,9 +1423,16 @@ async def handle_suggestion(message: Message, text: str):
     SUGGESTIONS.append({"id": message.from_user.id, "name": message.from_user.first_name, "username": message.from_user.username, "text": text})
     vip_mark = " 💎 VIP" if is_vip(message.from_user.id) else ""
     try:
-        await bot.send_message(MAIN_ADMIN, f"💡 <b>Предложение по улучшению</b>{vip_mark}\n━━━━━━━━━━━━━━━━━━━━━━\n👤 {html.quote(message.from_user.first_name)} (@{html.quote(message.from_user.username or '')})\n\n{html.quote(text)}", reply_markup=reply_kb(message.from_user.id), parse_mode="HTML")
+        await bot.send_message(
+            MAIN_ADMIN,
+            f"💡 <b>Предложение</b>{vip_mark}\n\n"
+            f"👤 {html.quote(message.from_user.first_name)} (@{html.quote(message.from_user.username or '')})\n\n"
+            f"{html.quote(text)}",
+            reply_markup=reply_kb(message.from_user.id),
+            parse_mode="HTML"
+        )
     except Exception: pass
-    await message.answer("✅ <b>Спасибо!</b>\n━━━━━━━━━━━━━━━━━━━━━━\nПредложение отправлено администрации.", parse_mode="HTML")
+    await message.answer("✅ <b>Спасибо!</b>\n\nПредложение отправлено администрации.", parse_mode="HTML")
 
 
 @dp.message(Command("предложение", "идея"))
@@ -1416,7 +1440,7 @@ async def cmd_suggestion(message: Message):
     parts = message.text.split(maxsplit=1)
     if len(parts) < 2:
         pending_suggestion.add(message.from_user.id)
-        await message.answer("💡 <b>Отправь своё предложение</b>\n━━━━━━━━━━━━━━━━━━━━━━\nНапиши его следующим сообщением:", parse_mode="HTML")
+        await message.answer("💡 <b>Отправь своё предложение</b>\n\nНапиши его следующим сообщением:", parse_mode="HTML")
         return
     await handle_suggestion(message, parts[1].strip())
 
@@ -1424,13 +1448,13 @@ async def cmd_suggestion(message: Message):
 @dp.message(Command("предложения", "идеи"))
 async def cmd_suggestions(message: Message):
     if not SUGGESTIONS:
-        await message.answer("📭 <b>Предложений пока нет.</b>\n━━━━━━━━━━━━━━━━━━━━━━\nОтправь своё: /предложение &lt;текст&gt;", parse_mode="HTML")
+        await message.answer("📭 <b>Предложений пока нет.</b>\n\nОтправь своё: /предложение &lt;текст&gt;", parse_mode="HTML")
         return
-    text = "💡 <b>Последние предложения:</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
+    text = "💡 <b>Последние предложения:</b>\n\n"
     for s in SUGGESTIONS[-10:]:
         username = f"@{html.quote(s['username'])}" if s.get("username") else "без @"
         vip_mark = " 💎" if is_vip(s.get("id", 0)) else ""
-        text += f"👤 <b>{html.quote(s['name'])}</b>{vip_mark} ({username})\n💬 {html.quote(s['text'])}\n━━━━━━━━━━━━━━━━━━━━━━\n"
+        text += f"👤 <b>{html.quote(s['name'])}</b>{vip_mark} ({username})\n💬 {html.quote(s['text'])}\n\n"
     await message.answer(text, parse_mode="HTML")
 
 
@@ -1439,7 +1463,7 @@ async def cmd_moderators(message: Message):
     if not DATA["mods"]:
         await message.answer("👮 <b>Модераторов пока нет.</b>", parse_mode="HTML")
         return
-    text = "👮 <b>Команда модераторов</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
+    text = "👮 <b>Команда модераторов</b>\n\n"
     sorted_mods = sorted(DATA["mods"].items(), key=lambda x: int(x[1].get("level", 0)), reverse=True)
     for u, info in sorted_mods:
         name = info.get("name", "")
@@ -1550,7 +1574,7 @@ async def cmd_delmod(message: Message):
 async def cmd_mods(message: Message):
     if not is_mod(message.from_user): await message.answer("❌ Только для модераторов."); return
     if not DATA["mods"]: await message.answer("👮 Админов/модеров пока нет."); return
-    text = "👮 <b>Список админов/модеров:</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
+    text = "👮 <b>Список админов/модеров:</b>\n\n"
     sorted_mods = sorted(DATA["mods"].items(), key=lambda x: int(x[1].get("level", 0)), reverse=True)
     for u, info in sorted_mods:
         name = info.get("name", "")
@@ -1611,7 +1635,14 @@ async def cmd_warn(message: Message):
     if target_id is None: return
     if not reason: reason = "Не указана"
     count = add_warn(target_id, reason, message.from_user.id, message.from_user.first_name or "—")
-    await message.answer(f"⚠️ <b>Варн выдан</b>\n━━━━━━━━━━━━━━━━━━━━━━\n👤 {html.quote(str(target_name))}\n📝 Причина: {html.quote(reason)}\n📌 Всего варнов: <b>{count}</b>\n⏳ Автоснятие через {WARN_AUTO_REMOVE_DAYS} дн.", parse_mode="HTML")
+    await message.answer(
+        f"⚠️ <b>Варн выдан</b>\n\n"
+        f"👤 {html.quote(str(target_name))}\n"
+        f"📝 Причина: {html.quote(reason)}\n"
+        f"📌 Всего варнов: <b>{count}</b>\n"
+        f"⏳ Автоснятие через {WARN_AUTO_REMOVE_DAYS} дн.",
+        parse_mode="HTML"
+    )
 
 
 @dp.message(Command("unwarn", "снятьварн", "унварн"))
@@ -1619,9 +1650,11 @@ async def cmd_unwarn(message: Message):
     if not can_mute(message.from_user): await message.answer("❌ Недостаточно прав (нужен уровень 2+)."); return
     target_id, target_name, reason = await _resolve_target(message)
     if target_id is None: return
-    if not remove_last_warn(target_id): await message.answer(f"❌ У {html.quote(str(target_name))} нет варнов.", parse_mode="HTML"); return
+    if not remove_last_warn(target_id):
+        await message.answer(f"❌ У {html.quote(str(target_name))} нет варнов.", parse_mode="HTML")
+        return
     left = len(get_user_warns(target_id))
-    text = f"✅ <b>Варн снят</b>\n━━━━━━━━━━━━━━━━━━━━━━\n👤 {html.quote(str(target_name))}\n"
+    text = f"✅ <b>Варн снят</b>\n\n👤 {html.quote(str(target_name))}\n"
     if reason: text += f"📝 Причина: {html.quote(reason)}\n"
     text += f"📌 Осталось варнов: <b>{left}</b>"
     await message.answer(text, parse_mode="HTML")
@@ -1644,11 +1677,11 @@ async def cmd_warns_list(message: Message):
     if not warns:
         await message.answer(f"✅ У {html.quote(str(target_name))} нет варнов.", parse_mode="HTML")
         return
-    text = f"📋 <b>Варны {html.quote(str(target_name))}:</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
+    text = f"📋 <b>Варны {html.quote(str(target_name))}:</b>\n\n"
     for i, w in enumerate(warns, 1):
         t = time.strftime("%d.%m.%Y %H:%M", time.localtime(w["time"]))
         mod_name = w.get("mod_name") or f"ID {w.get('mod', '—')}"
-        text += f"<b>{i}.</b> {t}\n   📝 {html.quote(w.get('reason', '—'))}\n   👮 Модератор: {html.quote(str(mod_name))}\n━━━━━━━━━━━━━━━━━━━━━━\n"
+        text += f"<b>{i}.</b> {t}\n   📝 {html.quote(w.get('reason', '—'))}\n   👮 Модератор: {html.quote(str(mod_name))}\n\n"
     await message.answer(text, parse_mode="HTML")
 
 
@@ -1721,7 +1754,7 @@ async def cb_reply(callback: CallbackQuery):
 @dp.callback_query(F.data == "suggest")
 async def cb_suggest(callback: CallbackQuery):
     pending_suggestion.add(callback.from_user.id)
-    await callback.message.answer("💡 <b>Предложение</b>\n━━━━━━━━━━━━━━━━━━━━━━\nНапиши своё предложение следующим сообщением:", parse_mode="HTML")
+    await callback.message.answer("💡 <b>Предложение</b>\n\nНапиши своё предложение следующим сообщением:", parse_mode="HTML")
     await callback.answer()
 
 
@@ -1743,7 +1776,7 @@ async def cb_vip_my(callback: CallbackQuery):
     await callback.answer()
     vip = get_vip(callback.from_user.id)
     if not vip:
-        await callback.message.answer("💎 <b>У тебя нет VIP-статуса</b>\n━━━━━━━━━━━━━━━━━━━━━━\nVIP выдаётся администрацией за активность.", parse_mode="HTML")
+        await callback.message.answer("💎 <b>У тебя нет VIP-статуса</b>\n\nVIP выдаётся администрацией за активность.", parse_mode="HTML")
         return
     card = format_vip_card(callback.from_user.id, username=callback.from_user.username or "", first_name=callback.from_user.first_name or "")
     await callback.message.answer(card, parse_mode="HTML")
@@ -1765,13 +1798,21 @@ async def cb_vip_top(callback: CallbackQuery):
 async def cb_vip_info(callback: CallbackQuery):
     await callback.answer()
     await callback.message.answer(
-        "💎 <b>О VIP-статусе</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
-        "VIP-статус выдаётся администрацией за активность, помощь и поддержку чата.\n\n"
-        "📌 <b>Что даёт VIP:</b>\n• Красивая карточка /myvip\n• VIP-бейдж 💎 в чате\n"
-        "• Освобождение от фильтров\n• VIP-топ /viptop\n• Титул /title\n"
-        "• Личные РП-команды /mrp\n• Значок в нике /vipnick\n• Приоритет в вопросах\n\n"
-        f"🎁 <b>Авто-VIP:</b> за {AUTO_VIP_MESSAGES} сообщений\n→ VIP {VIP_LEVELS[AUTO_VIP_LEVEL]['name']} на {AUTO_VIP_DAYS} дн.\n\n"
-        "━━━━━━━━━━━━━━━━━━━━━━\n👮 Выдают: уровень 4+ (Старший модератор)", parse_mode="HTML"
+        f"💎 <b>О VIP-статусе</b>\n\n"
+        f"VIP выдаётся администрацией за активность и поддержку чата.\n\n"
+        f"📌 <b>Что даёт VIP:</b>\n"
+        f"• Карточка /myvip\n"
+        f"• VIP-бейдж 💎 в чате\n"
+        f"• Освобождение от фильтров\n"
+        f"• VIP-топ /viptop\n"
+        f"• Титул /title\n"
+        f"• РП-команды /mrp\n"
+        f"• Значок в нике /vipnick\n"
+        f"• Приоритет в вопросах\n\n"
+        f"🎁 <b>Авто-VIP:</b> за {AUTO_VIP_MESSAGES} сообщений\n"
+        f"→ VIP {VIP_LEVELS[AUTO_VIP_LEVEL]['name']} на {AUTO_VIP_DAYS} дн.\n\n"
+        f"👮 Выдают: уровень 4+",
+        parse_mode="HTML"
     )
 
 
@@ -1947,16 +1988,18 @@ async def handle_text(message: Message):
     if message.chat.type == "private":
         QUESTIONS.append({"id": user_id, "name": message.from_user.first_name, "username": message.from_user.username, "text": message.text})
         vip_mark = " 💎 VIP" if is_vip(user_id) else ""
-        question = (f"❓ <b>Вопрос от пользователя</b>{vip_mark}\n━━━━━━━━━━━━━━━━━━━━━━\n"
-                    f"👤 {html.quote(message.from_user.first_name)} (@{html.quote(message.from_user.username or '')})\n\n"
-                    f"{html.quote(message.text)}")
+        question = (
+            f"❓ <b>Вопрос от пользователя</b>{vip_mark}\n\n"
+            f"👤 {html.quote(message.from_user.first_name)} (@{html.quote(message.from_user.username or '')})\n\n"
+            f"{html.quote(message.text)}"
+        )
         sent = False
         try:
             await bot.send_message(MAIN_ADMIN, question, reply_markup=reply_kb(user_id), parse_mode="HTML")
             sent = True
         except Exception: pass
         if sent:
-            await message.answer("📨 <b>Вопрос отправлен!</b>\n━━━━━━━━━━━━━━━━━━━━━━\nАдминистрация скоро ответит.", parse_mode="HTML")
+            await message.answer("📨 <b>Вопрос отправлен!</b>\n\nАдминистрация скоро ответит.", parse_mode="HTML")
         else:
             await message.answer("🤔 Не понял вопрос. Попробуй:\n• <code>!гл</code>, <code>!вн</code>, <code>!кр</code>\n• /versions\n• /help", parse_mode="HTML")
 
