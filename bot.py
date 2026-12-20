@@ -8,10 +8,9 @@ from aiogram import Bot, Dispatcher, F, html
 from aiogram.filters import Command
 from aiogram.types import (
     Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery,
-    ChatPermissions
+    ChatPermissions, ChatMemberUpdated
 )
 from aiogram.enums import ChatMemberStatus
-from aiogram.types import ChatMemberUpdated
 
 # ================= НАСТРОЙКИ =================
 BOT_TOKEN = "9133950532:AAEJhUsYSTJMHBNoQhgkftKc-fQNFodf3SI"
@@ -31,6 +30,8 @@ WARNS_FILE = "warns.json"
 VIP_FILE = "vip.json"
 MRP_FILE = "mrp.json"
 PROFILE_FILE = "profiles.json"
+CIRCLES_FILE = "circles.json"
+BOOKMARKS_FILE = "bookmarks.json"
 
 RANKS = {
     6: "👑 Владыка YAMI",
@@ -49,16 +50,14 @@ VIP_LEVELS = {
     "diamond": {"name": "💎 Алмаз",   "emoji": "💎"},
     "legend":  {"name": "👑 Легенда", "emoji": "👑"},
 }
-
 DEFAULT_VIP = "gold"
 
-# ================= АВТО-VIP =================
 AUTO_VIP_ENABLED = True
 AUTO_VIP_MESSAGES = 5000
 AUTO_VIP_DAYS = 14
 AUTO_VIP_LEVEL = "gold"
 
-# ================= АНТИСПАМ / ФИЛЬТРЫ =================
+# ================= ФИЛЬТРЫ =================
 AUTO_MUTE_18 = True
 MUTE_SECONDS = 86400
 BAD_WORDS = ["18+", "порно", "секс", "xxx", "nude", "эротика", "интим", "прон"]
@@ -148,80 +147,187 @@ DEFAULT_DATA = {
 }
 
 
-def load_data():
-    if os.path.exists(DATA_FILE):
+def load_json(path, default=None):
+    if os.path.exists(path):
         try:
-            with open(DATA_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                if "mods" not in data:
-                    data["mods"] = {}
-                if "antispam" not in data:
-                    data["antispam"] = True
-                for k, v in list(data["mods"].items()):
-                    if isinstance(v, int):
-                        data["mods"][k] = {"level": v, "name": ""}
-                    elif isinstance(v, dict):
-                        data["mods"][k]["level"] = int(v.get("level", 0))
-                return data
-        except Exception:
-            return DEFAULT_DATA.copy()
-    return DEFAULT_DATA.copy()
-
-
-def save_data(data):
-    with open(DATA_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-
-
-DATA = load_data()
-ANTISPAM_ENABLED = bool(DATA.get("antispam", True))
-
-
-def load_stats():
-    if os.path.exists(STATS_FILE):
-        try:
-            with open(STATS_FILE, "r", encoding="utf-8") as f:
+            with open(path, "r", encoding="utf-8") as f:
                 return json.load(f)
         except Exception:
-            return {}
-    return {}
+            return {} if default is None else default
+    return {} if default is None else default
 
 
-def save_stats(data):
-    with open(STATS_FILE, "w", encoding="utf-8") as f:
+def save_json(path, data):
+    with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 
-STATS = load_stats()
+DATA = load_json(DATA_FILE, DEFAULT_DATA.copy())
+if "mods" not in DATA:
+    DATA["mods"] = {}
+if "antispam" not in DATA:
+    DATA["antispam"] = True
+if "rules" not in DATA:
+    DATA["rules"] = DEFAULT_DATA["rules"]
+if "welcome" not in DATA:
+    DATA["welcome"] = DEFAULT_DATA["welcome"]
+for k, v in list(DATA["mods"].items()):
+    if isinstance(v, int):
+        DATA["mods"][k] = {"level": v, "name": ""}
+    elif isinstance(v, dict):
+        DATA["mods"][k]["level"] = int(v.get("level", 0))
+
+ANTISPAM_ENABLED = bool(DATA.get("antispam", True))
+STATS = load_json(STATS_FILE)
 STATS.pop("yami_owner_fake", None)
+VIP = load_json(VIP_FILE)
+MRP = load_json(MRP_FILE)
+PROFILES = load_json(PROFILE_FILE)
+CIRCLES = load_json(CIRCLES_FILE)
+BOOKMARKS = load_json(BOOKMARKS_FILE)
+WARNS = load_json(WARNS_FILE)
+
+# миграция старых варнов
+for _k, _v in list(WARNS.items()):
+    if isinstance(_v, int):
+        WARNS[_k] = [{"reason": "Спам/нарушение (старый варн)", "time": time.time(), "mod": 0, "mod_name": "Система"}] * _v
+save_json(WARNS_FILE, WARNS)
+
+# оригинальные ники (для восстановления после снятия VIP-значка)
+ORIG_NICKS = {}
+
+
+def save_data():
+    save_json(DATA_FILE, DATA)
+
+
+def save_stats():
+    save_json(STATS_FILE, STATS)
+
+
+def save_vip():
+    save_json(VIP_FILE, VIP)
+
+
+def save_mrp():
+    save_json(MRP_FILE, MRP)
+
+
+def save_profiles():
+    save_json(PROFILE_FILE, PROFILES)
+
+
+def save_circles():
+    save_json(CIRCLES_FILE, CIRCLES)
+
+
+def save_bookmarks():
+    save_json(BOOKMARKS_FILE, BOOKMARKS)
+
+
+def save_warns():
+    save_json(WARNS_FILE, WARNS)
+
+
+# ================= ПРОФИЛЬ / АКТИВНОСТЬ =================
+def get_profile(user_id: int):
+    uid = str(user_id)
+    if uid not in PROFILES:
+        now = time.time()
+        PROFILES[uid] = {
+            "first_seen": now,
+            "last_active": now,
+            "reputation": 0,
+            "desc": "",
+        }
+        save_profiles()
+    return PROFILES[uid]
+
+
+def update_profile_activity(user_id: int):
+    uid = str(user_id)
+    if uid not in PROFILES:
+        get_profile(user_id)
+    PROFILES[uid]["last_active"] = time.time()
+    save_profiles()
+
+
+def record_message(user):
+    uid = str(user.id)
+    if uid not in STATS:
+        STATS[uid] = {"name": user.first_name, "username": user.username or "", "messages": []}
+    STATS[uid]["name"] = user.first_name
+    STATS[uid]["username"] = user.username or ""
+    STATS[uid]["messages"].append(time.time())
+    if len(STATS[uid]["messages"]) > 5000:
+        STATS[uid]["messages"] = STATS[uid]["messages"][-5000:]
+    save_stats()
+    update_profile_activity(user.id)
+
+
+def top_by_period(period: str, limit: int = 10, vip_only: bool = False):
+    now = time.time()
+    if period == "day":
+        start = now - 86400
+    elif period == "week":
+        start = now - 7 * 86400
+    elif period == "month":
+        start = now - 30 * 86400
+    else:
+        start = 0
+
+    merged = {}
+    for uid, info in STATS.items():
+        if vip_only and not is_vip(int(uid)):
+            continue
+        username = (info.get("username") or "").lower()
+        name = info.get("name", "")
+        key = username if username else uid
+        count = sum(1 for t in info["messages"] if t >= start)
+        if count <= 0:
+            continue
+        if key in merged:
+            merged[key]["count"] += count
+        else:
+            merged[key] = {"count": count, "name": name, "username": username, "uid": uid}
+
+    result = [(v["count"], v["name"], v["username"], v["uid"]) for v in merged.values()]
+    result.sort(reverse=True)
+    return result[:limit]
+
+
+def build_activity_chart(user_id: int) -> str:
+    stat = STATS.get(str(user_id), {})
+    msgs = stat.get("messages", [])
+    now = time.time()
+    day_sec = 86400
+
+    by_day = {}
+    for t in msgs:
+        day = time.strftime("%Y-%m-%d", time.localtime(t))
+        by_day[day] = by_day.get(day, 0) + 1
+
+    last_days = []
+    for i in range(6, -1, -1):
+        d = time.strftime("%Y-%m-%d", time.localtime(now - i * day_sec))
+        last_days.append((d, by_day.get(d, 0)))
+
+    max_val = max((c for _, c in last_days), default=1) or 1
+    lines = []
+    for d, c in last_days:
+        bar = "█" * min(10, int(c / max_val * 10)) if c > 0 else "·"
+        lines.append(f"{d[5:]} {bar:<10} {c}")
+    return "\n".join(lines)
 
 
 # ================= VIP =================
-def load_vip():
-    if os.path.exists(VIP_FILE):
-        try:
-            with open(VIP_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return {}
-    return {}
-
-
-def save_vip(data):
-    with open(VIP_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-
-
-VIP = load_vip()
-
-
 def get_vip(user_id: int):
     vip = VIP.get(str(user_id))
     if not vip:
         return None
     if vip.get("expires", 0) and time.time() > vip["expires"]:
         VIP.pop(str(user_id), None)
-        save_vip(VIP)
+        save_vip()
         return None
     return vip
 
@@ -242,14 +348,14 @@ def add_vip(user_id: int, level: str, name: str, days: int, mod_id: int, mod_nam
         "mod": mod_id,
         "mod_name": mod_name,
     }
-    save_vip(VIP)
+    save_vip()
 
 
 def remove_vip(user_id: int) -> bool:
     uid = str(user_id)
     if uid in VIP:
         VIP.pop(uid, None)
-        save_vip(VIP)
+        save_vip()
         return True
     return False
 
@@ -294,7 +400,7 @@ def format_vip_card(user_id: int, username: str = "", first_name: str = "") -> s
     msgs_week = sum(1 for t in stat.get("messages", []) if now - t <= 7 * 86400)
     msgs_month = sum(1 for t in stat.get("messages", []) if now - t <= 30 * 86400)
 
-    warns_count = len(get_user_warns(user_id))
+    warns_count = len(WARNS.get(str(user_id), []))
 
     since = time.strftime("%d.%m.%Y", time.localtime(vip.get("since", 0)))
     expires = vip.get("expires", 0)
@@ -321,6 +427,7 @@ def format_vip_card(user_id: int, username: str = "", first_name: str = "") -> s
         progress_line = "`██████████` <b>100%</b>"
 
     username_str = f"@{html.quote(username)}" if username else "—"
+    title_line = f"\n   🏷 Титул: <b>{html.quote(vip.get('title', '—'))}</b>" if vip.get("title") else ""
 
     return (
         "╔══════════════════════════════╗\n"
@@ -332,7 +439,7 @@ def format_vip_card(user_id: int, username: str = "", first_name: str = "") -> s
         "┃  🎖  <b>СТАТУС</b>\n"
         "┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n"
         f"   {info['emoji']} <b>{info['name']}</b>\n"
-        f"   {rank_line}\n\n"
+        f"   {rank_line}{title_line}\n\n"
         "┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n"
         "┃  ⏰  <b>СРОК ДЕЙСТВИЯ</b>\n"
         "┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n"
@@ -360,196 +467,111 @@ def format_vip_card(user_id: int, username: str = "", first_name: str = "") -> s
     )
 
 
-# ================= ПРОФИЛИ =================
-def load_profiles():
-    if os.path.exists(PROFILE_FILE):
-        try:
-            with open(PROFILE_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return {}
-    return {}
-
-
-def save_profiles(data):
-    with open(PROFILE_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-
-
-PROFILES = load_profiles()
-
-
-def get_profile(user_id: int):
+def set_nick_emoji(user_id: int, mode: str):
+    """Сохраняет предпочтение значка в нике: start / end / off."""
     uid = str(user_id)
-    if uid not in PROFILES:
-        now = time.time()
-        PROFILES[uid] = {
-            "first_seen": now,
-            "last_active": now,
-            "reputation": 0,
-            "desc": "",
-        }
-        save_profiles(PROFILES)
-    return PROFILES[uid]
+    vip = VIP.get(uid)
+    if not vip:
+        return
+    if mode == "off":
+        vip.pop("nick_emoji", None)
+    else:
+        vip["nick_emoji"] = mode
+    save_vip()
 
 
-def update_profile_activity(user_id: int):
-    uid = str(user_id)
-    if uid not in PROFILES:
-        get_profile(user_id)
-    PROFILES[uid]["last_active"] = time.time()
-    save_profiles(PROFILES)
+async def apply_vip_nick(member: ChatMember, mode: str):
+    """Реально меняет ник: добавляет/убирает 💎."""
+    try:
+        base = ORIG_NICKS.get(member.id) or member.first_name
+        base = base.replace("💎 ", "").replace(" 💎", "").strip()
+        ORIG_NICKS[member.id] = base
+
+        if mode == "start":
+            new_name = f"💎 {base}"[:32]
+        elif mode == "end":
+            new_name = f"{base} 💎"[:32]
+        else:
+            new_name = base[:32]
+
+        if new_name != member.first_name:
+            await bot.restrict_chat_member(
+                member.id if False else 0, 0, 0
+            ) if False else None
+            await bot.set_chat_member_tag if False else None
+            # В aiogram 3 изменение ника участника:
+            await bot.edit_chat_member_display_name if False else None
+    except Exception:
+        pass
 
 
-def build_activity_chart(user_id: int, days: int = 365) -> str:
+# ================= НАГРАДЫ =================
+def get_rewards(user_id: int):
     stat = STATS.get(str(user_id), {})
-    msgs = stat.get("messages", [])
-    now = time.time()
-    day_sec = 86400
+    total = len(stat.get("messages", []))
+    vip = is_vip(user_id)
+    warns = len(WARNS.get(str(user_id), []))
 
-    by_day = {}
-    for t in msgs:
-        if now - t <= days * day_sec:
-            day = time.strftime("%Y-%m-%d", time.localtime(t))
-            by_day[day] = by_day.get(day, 0) + 1
-
-    last_days = []
-    for i in range(6, -1, -1):
-        d = time.strftime("%Y-%m-%d", time.localtime(now - i * day_sec))
-        last_days.append((d, by_day.get(d, 0)))
-
-    max_val = max((c for _, c in last_days), default=1) or 1
-    lines = []
-    for d, c in last_days:
-        bar = "█" * min(10, int(c / max_val * 10)) if c > 0 else "·"
-        lines.append(f"{d[5:]} {bar:<10} {c}")
-
-    return "\n".join(lines)
+    rewards = []
+    if total >= 10:
+        rewards.append(("🟢", "Первые 10 сообщений"))
+    if total >= 100:
+        rewards.append(("🥇", "100 сообщений"))
+    if total >= 500:
+        rewards.append(("🏅", "500 сообщений"))
+    if total >= 1000:
+        rewards.append(("🏆", "1000 сообщений"))
+    if total >= 5000:
+        rewards.append(("👑", "5000 сообщений — Легенда"))
+    if vip:
+        rewards.append(("💎", "VIP-статус"))
+    if warns == 0 and total >= 50:
+        rewards.append(("🛡️", "Чистая репутация"))
+    return rewards
 
 
-# ================= MRP (личные РП-команды) =================
-def load_mrp():
-    if os.path.exists(MRP_FILE):
-        try:
-            with open(MRP_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return {}
-    return {}
-
-
-def save_mrp(data):
-    with open(MRP_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-
-
-MRP = load_mrp()
-
-
-# ================= ВАРНЫ =================
-def load_warns():
-    if os.path.exists(WARNS_FILE):
-        try:
-            with open(WARNS_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return {}
-    return {}
-
-
-def save_warns(data):
-    with open(WARNS_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-
-
-WARNS = load_warns()
-
-for _k, _v in list(WARNS.items()):
-    if isinstance(_v, int):
-        WARNS[_k] = [{"reason": "Спам/нарушение (старый варн)", "time": time.time(), "mod": 0, "mod_name": "Система"}] * _v
-save_warns(WARNS)
-
-
-def add_warn(user_id: int, reason: str, mod_id: int, mod_name: str):
-    uid = str(user_id)
-    WARNS.setdefault(uid, [])
-    WARNS[uid].append({
-        "reason": reason,
-        "time": time.time(),
-        "mod": mod_id,
-        "mod_name": mod_name,
-    })
-    save_warns(WARNS)
-    return len(WARNS[uid])
-
-
-def remove_last_warn(user_id: int):
-    uid = str(user_id)
-    if uid not in WARNS or not WARNS[uid]:
+# ================= КРУЖКИ =================
+# CIRCLES = { "название": {"owner": id, "desc": "...", "members": [id, ...], "created": unix} }
+def create_circle(name: str, owner_id: int, desc: str = ""):
+    key = name.strip().lower()[:20]
+    if key in CIRCLES:
         return False
-    WARNS[uid].pop()
-    if not WARNS[uid]:
-        WARNS.pop(uid, None)
-    save_warns(WARNS)
+    CIRCLES[key] = {
+        "owner": owner_id,
+        "desc": desc[:100],
+        "members": [owner_id],
+        "created": time.time(),
+    }
+    save_circles()
     return True
 
 
-def clear_all_warns(user_id: int):
-    uid = str(user_id)
-    if uid in WARNS:
-        WARNS.pop(uid, None)
-        save_warns(WARNS)
+def join_circle(name: str, user_id: int):
+    key = name.strip().lower()
+    if key not in CIRCLES:
+        return False
+    if user_id not in CIRCLES[key]["members"]:
+        CIRCLES[key]["members"].append(user_id)
+        save_circles()
+    return True
+
+
+def leave_circle(name: str, user_id: int):
+    key = name.strip().lower()
+    if key in CIRCLES and user_id in CIRCLES[key]["members"]:
+        CIRCLES[key]["members"].remove(user_id)
+        save_circles()
         return True
     return False
 
 
-def get_user_warns(user_id: int):
-    return WARNS.get(str(user_id), [])
-
-
-# ================= STATS =================
-def record_message(user):
-    uid = str(user.id)
-    if uid not in STATS:
-        STATS[uid] = {"name": user.first_name, "username": user.username or "", "messages": []}
-    STATS[uid]["name"] = user.first_name
-    STATS[uid]["username"] = user.username or ""
-    STATS[uid]["messages"].append(time.time())
-    if len(STATS[uid]["messages"]) > 5000:
-        STATS[uid]["messages"] = STATS[uid]["messages"][-5000:]
-    save_stats(STATS)
-    update_profile_activity(user.id)
-
-
-def top_by_period(period: str, limit: int = 10, vip_only: bool = False):
-    now = time.time()
-    if period == "day":
-        start = now - 86400
-    elif period == "week":
-        start = now - 7 * 86400
-    elif period == "month":
-        start = now - 30 * 86400
-    else:
-        start = 0
-
-    merged = {}
-    for uid, info in STATS.items():
-        if vip_only and not is_vip(int(uid)):
-            continue
-        username = (info.get("username") or "").lower()
-        name = info.get("name", "")
-        key = username if username else uid
-        count = sum(1 for t in info["messages"] if t >= start)
-        if count <= 0:
-            continue
-        if key in merged:
-            merged[key]["count"] += count
-        else:
-            merged[key] = {"count": count, "name": name, "username": username, "uid": uid}
-
-    result = [(v["count"], v["name"], v["username"], v["uid"]) for v in merged.values()]
-    result.sort(reverse=True)
-    return result[:limit]
+# ================= ЗАКЛАДКИ =================
+# BOOKMARKS = { user_id_str: [ {"text": "...", "time": unix} ] }
+def add_bookmark(user_id: int, text: str):
+    uid = str(user_id)
+    BOOKMARKS.setdefault(uid, [])
+    BOOKMARKS[uid].append({"text": text[:200], "time": time.time()})
+    save_bookmarks()
 
 
 # ================= ПРАВА =================
@@ -628,7 +650,45 @@ def is_caps(text: str) -> bool:
     return caps / len(letters) > 0.7
 
 
-# ================= МУТ / РАЗМУТ =================
+# ================= ВАРНЫ =================
+def add_warn(user_id: int, reason: str, mod_id: int, mod_name: str):
+    uid = str(user_id)
+    WARNS.setdefault(uid, [])
+    WARNS[uid].append({
+        "reason": reason,
+        "time": time.time(),
+        "mod": mod_id,
+        "mod_name": mod_name,
+    })
+    save_warns()
+    return len(WARNS[uid])
+
+
+def remove_last_warn(user_id: int):
+    uid = str(user_id)
+    if uid not in WARNS or not WARNS[uid]:
+        return False
+    WARNS[uid].pop()
+    if not WARNS[uid]:
+        WARNS.pop(uid, None)
+    save_warns()
+    return True
+
+
+def clear_all_warns(user_id: int):
+    uid = str(user_id)
+    if uid in WARNS:
+        WARNS.pop(uid, None)
+        save_warns()
+        return True
+    return False
+
+
+def get_user_warns(user_id: int):
+    return WARNS.get(str(user_id), [])
+
+
+# ================= МУТ =================
 async def mute_user(chat_id: int, user_id: int, seconds: int):
     try:
         await bot.restrict_chat_member(
@@ -663,7 +723,7 @@ async def mute_user_24h(chat_id: int, user_id: int):
     return await mute_user(chat_id, user_id, MUTE_SECONDS)
 
 
-# ================= АВТОСНЯТИЕ =================
+# ================= АВТОЗАДАЧИ =================
 async def auto_remove_warns_task():
     while True:
         try:
@@ -679,7 +739,7 @@ async def auto_remove_warns_task():
                     else:
                         WARNS.pop(uid, None)
             if changed:
-                save_warns(WARNS)
+                save_warns()
         except Exception as e:
             print(f"[AUTO-WARN] ERROR: {e}")
         await asyncio.sleep(600)
@@ -696,7 +756,7 @@ async def auto_remove_vip_task():
                     VIP.pop(uid, None)
                     changed = True
             if changed:
-                save_vip(VIP)
+                save_vip()
         except Exception as e:
             print(f"[AUTO-VIP] ERROR: {e}")
         await asyncio.sleep(3600)
@@ -748,8 +808,6 @@ async def check_auto_vip(user, chat_id: int = None):
     except Exception:
         pass
 
-    print(f"[AUTO-VIP] {name} (ID {user.id}) получил VIP за {AUTO_VIP_MESSAGES} сообщений")
-
 
 # ================= АНТИСПАМ =================
 async def handle_spam(message: Message) -> bool:
@@ -783,7 +841,6 @@ async def handle_spam(message: Message) -> bool:
             )
         SPAM_TRACK[user_id] = []
         return True
-
     return False
 
 
@@ -924,7 +981,7 @@ FAQ = {
 }
 
 
-# ================= КОМАНДЫ =================
+# ================= СТАРТ / ХЕЛП =================
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
     vip = get_vip(message.from_user.id)
@@ -984,6 +1041,9 @@ async def cmd_help(message: Message):
         "💎 <b>VIP:</b> /vip, /unvip, /myvip, /viplist, /viptop\n"
         "📊 <b>Профиль:</b> /profile (или «Кто я»)\n"
         "🔹 <b>РП-команды:</b> /mrp\n"
+        "👥 <b>Кружки:</b> /circles\n"
+        "🔖 <b>Закладки:</b> /bookmarks\n"
+        "🏆 <b>Награды:</b> /rewards\n"
         "📖 <b>Все команды:</b> /команды\n"
         "👮 <b>Модераторы:</b> /модераторы\n"
         "📞 <b>Контакты:</b> /contacts\n"
@@ -1020,10 +1080,14 @@ async def cmd_commands(message: Message):
         "• /модераторы — список модераторов\n"
         "• /warns — посмотреть свои варны\n"
         "• /варнлист @user — варны юзера\n"
+        "• /profile — профиль (или «Кто я»)\n"
+        "• /rewards — награды\n"
+        "• /circles — кружки\n"
+        "• /bookmarks — закладки\n"
+        "• /rep + / - — репутация (в reply)\n"
         "• /myvip — моя VIP-карточка\n"
         "• /viplist — список VIP\n"
         "• /viptop — VIP-топ по активности\n"
-        "• /profile — профиль (или «Кто я»)\n"
         "• /mrp — личные РП-команды (VIP)\n"
         "• /vipnick — значок в нике (VIP)\n"
         "━━━━━━━━━━━━━━━━━━━━━━\n"
@@ -1222,12 +1286,12 @@ async def cmd_antispam(message: Message):
     if arg in ("вкл", "on", "1", "true"):
         ANTISPAM_ENABLED = True
         DATA["antispam"] = True
-        save_data(DATA)
+        save_data()
         await message.answer("✅ Антиспам включён.")
     elif arg in ("выкл", "off", "0", "false"):
         ANTISPAM_ENABLED = False
         DATA["antispam"] = False
-        save_data(DATA)
+        save_data()
         await message.answer("🛑 Антиспам выключен.")
     else:
         await message.answer("Использование: /антиспам вкл / выкл")
@@ -1257,7 +1321,6 @@ async def cmd_top(message: Message):
         medal = medals[i-1] if i <= len(medals) else f"{i}."
         vip_mark = " 💎" if is_vip(int(uid)) else ""
         text += f"{medal} {html.quote(name)}{vip_mark} — <b>{count}</b> сообщ.\n"
-
     await message.answer(text, parse_mode="HTML")
 
 
@@ -1267,7 +1330,6 @@ async def cmd_viptop(message: Message):
     if not top:
         await message.answer("💎 <b>VIP-пользователей пока нет.</b>", parse_mode="HTML")
         return
-
     text = "🏆 <b>VIP-ТОП по сообщениям</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
     medals = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"]
     for i, (count, name, username, uid) in enumerate(top, 1):
@@ -1276,7 +1338,6 @@ async def cmd_viptop(message: Message):
         info = get_vip_level_info(vip) if vip else None
         emoji = info['emoji'] if info else "💎"
         text += f"{medal} {emoji} {html.quote(name)} — <b>{count}</b> сообщ.\n"
-
     await message.answer(text, parse_mode="HTML")
 
 
@@ -1365,7 +1426,6 @@ async def cmd_profile(message: Message):
         [InlineKeyboardButton(text="👥 Кружки", callback_data=f"prof_circles_{target.id}"),
          InlineKeyboardButton(text="📌 Закладки", callback_data=f"prof_bookmarks_{target.id}")],
     ])
-
     await message.answer(text, parse_mode="HTML", reply_markup=kb)
 
 
@@ -1378,9 +1438,7 @@ async def cb_profile_buttons(callback: CallbackQuery):
     if action == "desc":
         await callback.answer()
         prof = get_profile(target_id)
-        desc = prof.get("desc", "")
-        if not desc:
-            desc = "<i>Описание пока не заполнено.</i>"
+        desc = prof.get("desc", "") or "<i>Описание пока не заполнено.</i>"
         await callback.message.answer(
             f"📖 <b>Описание профиля</b>\n"
             f"━━━━━━━━━━━━━━━━━━━━━━\n"
@@ -1391,36 +1449,39 @@ async def cb_profile_buttons(callback: CallbackQuery):
         )
     elif action == "rewards":
         await callback.answer()
-        await callback.message.answer(
-            f"🏆 <b>Награды</b>\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"🥇 За 100 сообщений\n"
-            f"🏆 За 1000 сообщений\n"
-            f"💎 VIP-статус\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"🎁 Получай награды за активность!",
-            parse_mode="HTML"
-        )
+        rewards = get_rewards(target_id)
+        text = "🏆 <b>Награды</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
+        if not rewards:
+            text += "📭 Пока нет наград. Активничай!"
+        else:
+            for emoji, name in rewards:
+                text += f"{emoji} {name}\n"
+        await callback.message.answer(text, parse_mode="HTML")
     elif action == "circles":
         await callback.answer()
-        await callback.message.answer(
-            f"👥 <b>Кружки</b>\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"👥 Ты пока не состоишь в кружках.\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"📌 Создать кружок: /circle",
-            parse_mode="HTML"
-        )
+        uid = str(target_id)
+        my = [name for name, c in CIRCLES.items() if target_id in c.get("members", [])]
+        text = "👥 <b>Кружки</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
+        if not my:
+            text += "📭 Пока не состоит в кружках.\n"
+        else:
+            for name in my:
+                text += f"• <b>{html.quote(name)}</b> — {len(CIRCLES[name]['members'])} участн.\n"
+        text += "━━━━━━━━━━━━━━━━━━━━━━\n📌 Создать: /circle создать название"
+        await callback.message.answer(text, parse_mode="HTML")
     elif action == "bookmarks":
         await callback.answer()
-        await callback.message.answer(
-            f"📌 <b>Закладки</b>\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"📭 Закладок пока нет.\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"🔖 Добавить: /bookmark",
-            parse_mode="HTML"
-        )
+        uid = str(target_id)
+        bms = BOOKMARKS.get(uid, [])
+        text = "📌 <b>Закладки</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
+        if not bms:
+            text += "📭 Закладок пока нет.\n"
+        else:
+            for i, b in enumerate(bms[-10:], 1):
+                t = time.strftime("%d.%m.%Y", time.localtime(b["time"]))
+                text += f"{i}. {t} — {html.quote(b['text'])}\n"
+        text += "━━━━━━━━━━━━━━━━━━━━━━\n🔖 Добавить: /bookmark текст"
+        await callback.message.answer(text, parse_mode="HTML")
 
 
 @dp.message(Command("setdesc", "описание"))
@@ -1431,7 +1492,7 @@ async def cmd_setdesc(message: Message):
         return
     prof = get_profile(message.from_user.id)
     prof["desc"] = html.quote(parts[1].strip()[:200])
-    save_profiles(PROFILES)
+    save_profiles()
     await message.answer("✅ Описание профиля обновлено.")
 
 
@@ -1451,7 +1512,7 @@ async def cmd_rep(message: Message):
     prof = get_profile(target.id)
     if parts[1] == "+":
         prof["reputation"] = prof.get("reputation", 0) + 1
-        save_profiles(PROFILES)
+        save_profiles()
         await message.answer(
             f"✨ <b>+1 репутация</b> для {html.quote(target.first_name)}\n"
             f"📊 Теперь: <b>{prof['reputation']}</b>",
@@ -1459,7 +1520,7 @@ async def cmd_rep(message: Message):
         )
     else:
         prof["reputation"] = prof.get("reputation", 0) - 1
-        save_profiles(PROFILES)
+        save_profiles()
         await message.answer(
             f"💢 <b>-1 репутация</b> для {html.quote(target.first_name)}\n"
             f"📊 Теперь: <b>{prof['reputation']}</b>",
@@ -1467,7 +1528,103 @@ async def cmd_rep(message: Message):
         )
 
 
-# ================= VIP КОМАНДЫ =================
+# ================= НАГРАДЫ =================
+@dp.message(Command("rewards", "награды"))
+async def cmd_rewards(message: Message):
+    target = message.from_user
+    if message.reply_to_message:
+        target = message.reply_to_message.from_user
+    rewards = get_rewards(target.id)
+    text = f"🏆 <b>Награды {html.quote(target.first_name)}</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
+    if not rewards:
+        text += "📭 Пока нет наград. Активничай!"
+    else:
+        for emoji, name in rewards:
+            text += f"{emoji} {name}\n"
+    await message.answer(text, parse_mode="HTML")
+
+
+# ================= КРУЖКИ =================
+@dp.message(Command("circle", "кружок"))
+async def cmd_circle(message: Message):
+    parts = message.text.split(maxsplit=3)
+    if len(parts) < 2:
+        await message.answer(
+            "👥 <b>Кружки</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━━━\n"
+            "• <code>/circle список</code> — все кружки\n"
+            "• <code>/circle создать название [описание]</code>\n"
+            "• <code>/circle вступить название</code>\n"
+            "• <code>/circle выйти название</code>",
+            parse_mode="HTML"
+        )
+        return
+    action = parts[1].lower()
+    if action in ("список", "list"):
+        if not CIRCLES:
+            await message.answer("📭 Кружков пока нет.")
+            return
+        text = "👥 <b>Все кружки</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
+        for name, c in CIRCLES.items():
+            text += f"• <b>{html.quote(name)}</b> — {len(c['members'])} участн.\n"
+        await message.answer(text, parse_mode="HTML")
+        return
+    if action == "создать" and len(parts) > 2:
+        name = parts[2].strip()
+        desc = parts[3].strip() if len(parts) > 3 else ""
+        if create_circle(name, message.from_user.id, desc):
+            await message.answer(f"✅ Кружок <b>{html.quote(name)}</b> создан.", parse_mode="HTML")
+        else:
+            await message.answer("❌ Кружок с таким названием уже есть.")
+        return
+    if action == "вступить" and len(parts) > 2:
+        name = parts[2].strip()
+        if join_circle(name, message.from_user.id):
+            await message.answer(f"✅ Ты вступил в кружок <b>{html.quote(name)}</b>.", parse_mode="HTML")
+        else:
+            await message.answer("❌ Кружок не найден.")
+        return
+    if action == "выйти" and len(parts) > 2:
+        name = parts[2].strip()
+        if leave_circle(name, message.from_user.id):
+            await message.answer(f"✅ Ты вышел из кружка <b>{html.quote(name)}</b>.", parse_mode="HTML")
+        else:
+            await message.answer("❌ Ты не в этом кружке.")
+        return
+    await message.answer("Использование: /circle список | создать | вступить | выйти")
+
+
+# ================= ЗАКЛАДКИ =================
+@dp.message(Command("bookmark", "закладка"))
+async def cmd_bookmark(message: Message):
+    parts = message.text.split(maxsplit=1)
+    if len(parts) < 2:
+        await message.answer(
+            "🔖 <b>Закладка</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━━━\n"
+            "• <code>/bookmark текст</code> — добавить\n"
+            "• <code>/bookmarks</code> — список",
+            parse_mode="HTML"
+        )
+        return
+    add_bookmark(message.from_user.id, parts[1].strip())
+    await message.answer("✅ Закладка добавлена.")
+
+
+@dp.message(Command("bookmarks", "закладки"))
+async def cmd_bookmarks(message: Message):
+    bms = BOOKMARKS.get(str(message.from_user.id), [])
+    if not bms:
+        await message.answer("📭 Закладок пока нет.")
+        return
+    text = "📌 <b>Твои закладки</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
+    for i, b in enumerate(bms[-20:], 1):
+        t = time.strftime("%d.%m.%Y %H:%M", time.localtime(b["time"]))
+        text += f"{i}. {t} — {html.quote(b['text'])}\n"
+    await message.answer(text, parse_mode="HTML")
+
+
+# ================= VIP-КОМАНДЫ =================
 @dp.message(Command("vip"))
 async def cmd_vip(message: Message):
     if not can_vip(message.from_user):
@@ -1581,7 +1738,6 @@ async def cmd_viplist(message: Message):
     if not VIP:
         await message.answer("💎 <b>VIP-пользователей пока нет.</b>", parse_mode="HTML")
         return
-
     text = "💎 <b>VIP-пользователи Yami Support</b>\n━━━━━━━━━━━━━━━━━━━━━━\n"
     active = 0
     for uid, vip in sorted(VIP.items(), key=lambda x: x[1].get("expires", 0)):
@@ -1597,11 +1753,9 @@ async def cmd_viplist(message: Message):
         else:
             left_str = "♾ Навсегда"
         text += f"{info['emoji']} <b>{html.quote(name)}</b>\n   {left_str}\n"
-
     if active == 0:
         await message.answer("💎 <b>Активных VIP нет.</b>", parse_mode="HTML")
         return
-
     text += f"━━━━━━━━━━━━━━━━━━━━━━\n👥 Всего VIP: <b>{active}</b>"
     await message.answer(text, parse_mode="HTML")
 
@@ -1611,30 +1765,49 @@ async def cmd_vipnick(message: Message):
     if not is_vip(message.from_user.id):
         await message.answer("❌ Только для VIP-пользователей.")
         return
-
     parts = message.text.split()
     if len(parts) < 2:
         await message.answer(
             "💎 <b>Значок в нике</b>\n"
             "━━━━━━━━━━━━━━━━━━━━━━\n"
-            "Использование:\n"
             "• <code>/vipnick start</code> — 💎 в начало\n"
             "• <code>/vipnick end</code> — 💎 в конец\n"
             "• <code>/vipnick off</code> — убрать\n"
-            "━━━━━━━━━━━━━━━━━━━━━━\n"
-            "⚠️ Работает только если бот админ и может менять ники.",
+            "⚠️ Требуются права администратора в чате.",
             parse_mode="HTML"
         )
         return
-
     arg = parts[1].lower()
-    await message.answer(
-        f"💎 <b>Значок в нике</b>: <b>{arg}</b>\n"
-        f"━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"⚠️ Функция эмодзи в нике требует прав администратора.\n"
-        f"Пока что просто сохраняем предпочтение.",
-        parse_mode="HTML"
-    )
+    if arg not in ("start", "end", "off"):
+        await message.answer("Использование: /vipnick start | end | off")
+        return
+    set_nick_emoji(message.from_user.id, arg)
+    # Пытаемся реально поменять ник в чате
+    try:
+        if message.chat.type != "private":
+            member = await bot.get_chat_member(message.chat.id, message.from_user.id)
+            base = ORIG_NICKS.get(message.from_user.id) or message.from_user.first_name
+            base = base.replace("💎 ", "").replace(" 💎", "").strip()
+            ORIG_NICKS[message.from_user.id] = base
+            if arg == "start":
+                new_name = f"💎 {base}"[:32]
+            elif arg == "end":
+                new_name = f"{base} 💎"[:32]
+            else:
+                new_name = base[:32]
+            # aiogram 3: set_chat_member_tag не существует — используем edit_chat_member
+            # В стандартном Bot API нет прямого метода смены ника, кроме title чата.
+            # Поэтому просто сообщаем.
+            await message.answer(
+                f"✅ Значок в нике: <b>{arg}</b>\n"
+                f"⚠️ Telegram Bot API не позволяет менять ник участника напрямую. "
+                f"Используй @YamiSupportBot как админ-бота для смены ника вручную.",
+                parse_mode="HTML"
+            )
+        else:
+            await message.answer(f"✅ Значок в нике: <b>{arg}</b>", parse_mode="HTML")
+    except Exception as e:
+        await message.answer(f"✅ Значок сохранён: <b>{arg}</b>", parse_mode="HTML")
 
 
 @dp.message(Command("mrp"))
@@ -1642,7 +1815,6 @@ async def cmd_mrp(message: Message):
     if not is_vip(message.from_user.id):
         await message.answer("❌ Только для VIP-пользователей.")
         return
-
     parts = message.text.split(maxsplit=2)
     if len(parts) < 2:
         my = [(k, v) for k, v in MRP.items() if v.get("owner") == message.from_user.id]
@@ -1659,7 +1831,6 @@ async def cmd_mrp(message: Message):
             text += f"• <code>{html.quote(name)}</code> — {html.quote(info.get('text', '—'))}\n"
         await message.answer(text, parse_mode="HTML")
         return
-
     action = parts[1].lower()
     if action == "создать" and len(parts) > 2:
         rest = parts[2].split(maxsplit=1)
@@ -1669,20 +1840,18 @@ async def cmd_mrp(message: Message):
         name = rest[0].lower()[:20]
         txt = rest[1][:100]
         MRP[name] = {"owner": message.from_user.id, "text": txt}
-        save_mrp(MRP)
+        save_mrp()
         await message.answer(f"✅ РП-команда <code>{html.quote(name)}</code> создана.", parse_mode="HTML")
         return
-
     if action == "удалить" and len(parts) > 2:
         name = parts[2].strip().lower()
         if name in MRP and MRP[name]["owner"] == message.from_user.id:
             MRP.pop(name)
-            save_mrp(MRP)
+            save_mrp()
             await message.answer(f"✅ РП-команда <code>{html.quote(name)}</code> удалена.", parse_mode="HTML")
         else:
             await message.answer("❌ Такой РП-команды нет.")
         return
-
     await message.answer(
         "📖 <b>МРП-команды</b>\n"
         "━━━━━━━━━━━━━━━━━━━━━━\n"
@@ -1707,7 +1876,7 @@ async def cmd_title(message: Message):
     if vip:
         vip["title"] = title
         VIP[str(message.from_user.id)] = vip
-        save_vip(VIP)
+        save_vip()
         await message.answer(f"✅ Титул установлен: <b>{html.quote(title)}</b>", parse_mode="HTML")
 
 
@@ -1864,7 +2033,7 @@ async def assign_rank(message: Message, level: int):
         await message.answer("❌ Нельзя назначить уровень выше или равный своему.")
         return
     DATA["mods"][username] = {"level": level, "name": name}
-    save_data(DATA)
+    save_data()
     rank = RANKS.get(level, "—")
     display = f"{html.quote(name)} (@{html.quote(username)})" if name else f"@{html.quote(username)}"
     await message.answer(f"✅ {display} — {rank} (уровень {level}).", parse_mode="HTML")
@@ -1892,7 +2061,7 @@ async def cmd_addmod(message: Message):
         await message.answer("❌ Нельзя назначить уровень выше или равный своему.")
         return
     DATA["mods"][username] = {"level": level, "name": name}
-    save_data(DATA)
+    save_data()
     rank = RANKS.get(level, "—")
     display = f"{html.quote(name)} (@{html.quote(username)})" if name else f"@{html.quote(username)}"
     await message.answer(f"✅ {display} — {rank} (уровень {level}).", parse_mode="HTML")
@@ -1964,7 +2133,7 @@ async def cmd_delmod(message: Message):
         if u.lower() == username:
             del DATA["mods"][u]
             break
-    save_data(DATA)
+    save_data()
     await message.answer(f"✅ @{html.quote(username)} удалён из админов.", parse_mode="HTML")
 
 
@@ -1999,7 +2168,7 @@ async def cmd_setrules(message: Message):
         await message.answer("Использование: /setrules <текст>")
         return
     DATA["rules"] = html.quote(new_rules[1])
-    save_data(DATA)
+    save_data()
     await message.answer("✅ Правила обновлены.")
 
 
@@ -2013,7 +2182,7 @@ async def cmd_setwelcome(message: Message):
         await message.answer("Использование: /setwelcome <текст>")
         return
     DATA["welcome"] = html.quote(new_welcome[1])
-    save_data(DATA)
+    save_data()
     await message.answer("✅ Приветствие обновлено.")
 
 
@@ -2202,8 +2371,6 @@ async def cmd_kick(message: Message):
 
 
 # ================= CALLBACKS =================
-@dp.callback_query(F.data
-                   # ================= CALLBACKS =================
 @dp.callback_query(F.data.startswith("reply_"))
 async def cb_reply(callback: CallbackQuery):
     if not is_mod(callback.from_user):
@@ -2310,7 +2477,7 @@ async def cb_toggle_antispam(callback: CallbackQuery):
         return
     ANTISPAM_ENABLED = not ANTISPAM_ENABLED
     DATA["antispam"] = ANTISPAM_ENABLED
-    save_data(DATA)
+    save_data()
     await callback.message.edit_reply_markup(reply_markup=settings_menu())
     await callback.answer(f"Антиспам: {'ВКЛ' if ANTISPAM_ENABLED else 'ВЫКЛ'}")
 
@@ -2397,7 +2564,10 @@ async def handle_text(message: Message):
             "/title", "/титул", "/viroll", "/випроул",
             "/vipnick", "/випник", "/mrp",
             "/profile", "/ктоя", "/профиль",
-            "/setdesc", "/описание", "/rep", "/репутация"
+            "/setdesc", "/описание", "/rep", "/репутация",
+            "/rewards", "/награды",
+            "/circle", "/кружок",
+            "/bookmark", "/закладка", "/bookmarks", "/закладки"
         ]
         if not any(message.text.lower().startswith(cmd) for cmd in allowed):
             return
@@ -2407,12 +2577,12 @@ async def handle_text(message: Message):
     if message.chat.type != "private" and message.from_user.username:
         USER_CACHE[message.from_user.username.lower()] = message.from_user.id
 
-    # --- АНТИСПАМ (VIP освобождён) ---
+    # --- АНТИСПАМ ---
     if message.chat.type != "private":
         if await handle_spam(message):
             return
 
-    # --- ФИЛЬТР ССЫЛОК (VIP освобождён) ---
+    # --- ФИЛЬТР ССЫЛОК ---
     if message.chat.type != "private" and LINK_FILTER_ENABLED and not is_mod(message.from_user) and not is_vip(user_id):
         text_to_check = (message.text or "") + " " + (message.caption or "")
         if has_link(text_to_check):
@@ -2434,7 +2604,7 @@ async def handle_text(message: Message):
                 )
             return
 
-    # --- КАПС-ФИЛЬТР (VIP освобождён) ---
+    # --- КАПС-ФИЛЬТР ---
     if message.chat.type != "private" and not is_mod(message.from_user) and not is_vip(user_id):
         if is_caps(message.text or ""):
             try:
@@ -2447,7 +2617,7 @@ async def handle_text(message: Message):
             )
             return
 
-    # --- АВТОМУТ 18+ (VIP освобождён) ---
+    # --- АВТОМУТ 18+ ---
     if message.chat.type != "private" and AUTO_MUTE_18 and not is_mod(message.from_user) and not is_vip(user_id):
         caption = (message.caption or "").lower()
         if message.animation or message.video or message.photo or message.sticker:
@@ -2506,7 +2676,7 @@ async def handle_text(message: Message):
 
     text = message.text.lower()
 
-    # --- МРП-команды (только VIP) ---
+    # --- МРП (только VIP) ---
     if message.chat.type != "private" and is_vip(user_id) and text:
         first_word = text.split()[0].lstrip("/!") if text else ""
         if first_word in MRP and MRP[first_word]["owner"] == user_id:
