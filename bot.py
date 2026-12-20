@@ -11,7 +11,6 @@ from aiogram.types import (
 from aiogram.enums import ChatMemberStatus
 from aiogram.types import ChatMemberUpdated
 
-# ================= НАСТРОЙКИ =================
 BOT_TOKEN = "9133950532:AAEJhUsYSTJMHBNoQhgkftKc-fQNFodf3SI"
 BOT_USERNAME = "YamiHelperRuBot"
 MAIN_ADMIN = 6651162202
@@ -50,11 +49,7 @@ FILES = {
     },
 }
 
-VIDEOS = {
-    "установка": TUTORIALS,
-    "туториал": TUTORIALS,
-    "обзор": CHANNEL,
-}
+VIDEOS = {"установка": TUTORIALS, "туториал": TUTORIALS, "обзор": CHANNEL}
 
 ALIASES = {
     "!гл": "GL", "!gl": "GL", "!глобал": "GL",
@@ -139,8 +134,7 @@ def can_edit_content(user) -> bool:
 
 def can_mute(user) -> bool:
     return get_level(user) >= 2
-
-def main_menu():
+    def main_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📦 APK OBB", url=CHANNEL),
          InlineKeyboardButton(text="💬 Чатик", url=CHAT)],
@@ -240,9 +234,7 @@ FAQ = {
     "туториал видео": "🎬 Видео: /video",
     "предложение": "💡 Отправь предложение: /предложение <текст>",
     "улучшение": "💡 Идеи по улучшению: /предложение <текст>",
-}
-
-@dp.message(Command("start"))
+}@dp.message(Command("start"))
 async def cmd_start(message: Message):
     await message.answer(
         f"👋 Привет, <b>{message.from_user.first_name}</b>!\n\n"
