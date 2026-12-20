@@ -176,7 +176,8 @@ async def cmd_start(message: Message):
         "Что я умею:\n"
         "📦 Находить APK и OBB — напиши <code>!гл</code>, <code>!вн</code>, <code>!кр</code>, <code>!лайт</code> или <code>!тв</code>\n"
         "📚 Давать инструкции — напиши «как установить»\n"
-        "❓ Передавать вопросы администрации\n\n"
+        "❓ Передавать вопросы администрации\n"
+        "🎲 Кидать анимированные эмодзи — /dice, /dart, /ball\n\n"
         "Выбирай раздел ниже 👇",
         reply_markup=main_menu(),
         parse_mode="HTML"
@@ -196,7 +197,8 @@ async def cmd_help(message: Message):
         "📱 <b>Все версии сразу:</b> /versions\n"
         "📚 <b>Инструкции:</b> /video\n"
         "📞 <b>Контакты:</b> /contacts\n"
-        "📜 <b>Правила:</b> /rules\n\n"
+        "📜 <b>Правила:</b> /rules\n"
+        "🎲 <b>Анимированные эмодзи:</b> /dice, /dart, /ball, /football, /bowling, /slot\n\n"
         "❓ <b>Если не понял вопрос</b> — напиши его обычными словами, я передам администрации.",
         reply_markup=main_menu(),
         parse_mode="HTML"
@@ -261,6 +263,31 @@ async def cmd_info(message: Message):
 @dp.message(Command("ping"))
 async def cmd_ping(message: Message):
     await message.answer("🏓 Pong! Бот работает.")
+
+# ================= АНИМИРОВАННЫЕ ЭМОДЗИ =================
+@dp.message(Command("dice"))
+async def cmd_dice(message: Message):
+    await message.answer_dice(emoji="🎲")
+
+@dp.message(Command("dart"))
+async def cmd_dart(message: Message):
+    await message.answer_dice(emoji="🎯")
+
+@dp.message(Command("ball"))
+async def cmd_ball(message: Message):
+    await message.answer_dice(emoji="🏀")
+
+@dp.message(Command("football"))
+async def cmd_football(message: Message):
+    await message.answer_dice(emoji="⚽")
+
+@dp.message(Command("bowling"))
+async def cmd_bowling(message: Message):
+    await message.answer_dice(emoji="🎳")
+
+@dp.message(Command("slot"))
+async def cmd_slot(message: Message):
+    await message.answer_dice(emoji="🎰")
 
 # ================= КОМАНДА ДЛЯ АДМИНА: /ВОПРОСЫ =================
 @dp.message(Command("вопросы"))
@@ -375,7 +402,6 @@ async def handle_text(message: Message):
 
     # Всё остальное — только в личке пересылаем админам
     if message.chat.type == "private":
-        # сохраняем в список вопросов
         QUESTIONS.append({
             "id": user_id,
             "name": message.from_user.first_name,
