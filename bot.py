@@ -5,6 +5,8 @@ from aiogram.filters import Command
 from aiogram.types import (
     Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
 )
+from aiogram.enums import ChatMemberStatus
+from aiogram.types import ChatMemberUpdated
 
 # ================= НАСТРОЙКИ =================
 BOT_TOKEN = "9133950532:AAEJhUsYSTJMHBNoQhgkftKc-fQNFodf3SI"
@@ -327,6 +329,24 @@ async def cb_reply(callback: CallbackQuery):
     )
     await callback.answer()
 
+# ================= ПРИВЕТСТВИЕ НОВЫХ УЧАСТНИКОВ =================
+@dp.chat_member()
+async def on_new_member(event: ChatMemberUpdated):
+    if event.new_chat_member.status == ChatMemberStatus.MEMBER:
+        user = event.new_chat_member.user
+        await event.answer(
+            f"👋 Привет, <b>{user.first_name}</b>!\n\n"
+            "Добро пожаловать в <b>Chatik YAMI</b> 🎮\n\n"
+            "📜 <b>Правила чата:</b>\n"
+            "1. Без спама и рекламы\n"
+            "2. Без оскорблений\n"
+            "3. Вопросы — по теме\n"
+            "4. Ссылки только по делу\n\n"
+            "📌 Навигация — в закреплённом сообщении.\n"
+            "❓ Вопросы — в личке боту @YamiHelperRuBot.",
+            parse_mode="HTML"
+        )
+
 # ================= ТЕКСТ =================
 @dp.message(F.text)
 async def handle_text(message: Message):
@@ -334,9 +354,14 @@ async def handle_text(message: Message):
     if message.from_user and message.from_user.is_bot:
         return
 
-    # 2. Игнорируем команды, адресованные другим ботам
-    if message.text.startswith("/") and "@" in message.text:
-        if f"@{BOT_USERNAME.lower()}" not in message.text.lower():
+    # 2. Игнорируем чужие команды
+    if message.text.startswith("/"):
+        allowed = [
+            "/start", "/help", "/versions", "/video", "/contacts",
+            "/faq", "/rules", "/info", "/ping", "/вопросы",
+            "/dice", "/dart", "/ball", "/football", "/bowling", "/slot"
+        ]
+        if not any(message.text.lower().startswith(cmd) for cmd in allowed):
             return
 
     user_id = message.from_user.id
