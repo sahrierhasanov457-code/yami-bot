@@ -1,13 +1,11 @@
-# bot.py — Yami Support Bot (monolith, SQLite, aiogram 3.x)
+# bot.py — Yami Support Bot (fully standalone, no matplotlib, SQLite, aiogram 3)
 import asyncio
-import io
 import json
 import logging
 import os
 import random
 import re
 import time
-from datetime import datetime
 
 import aiosqlite
 from aiogram import Bot, Dispatcher, F, html
@@ -15,7 +13,6 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ChatMemberStatus, ParseMode
 from aiogram.filters import Command
 from aiogram.types import (
-    BufferedInputFile,
     CallbackQuery,
     ChatMemberUpdated,
     ChatPermissions,
@@ -24,10 +21,6 @@ from aiogram.types import (
     Message,
 )
 from dotenv import load_dotenv
-
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 
 # ================= ЛОГИ =================
 logging.basicConfig(
@@ -41,7 +34,7 @@ load_dotenv()
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 MAIN_ADMIN = int(os.getenv("MAIN_ADMIN", "0"))
 if not BOT_TOKEN:
-    raise SystemExit("❌ BOT_TOKEN не задан в .env")
+    raise SystemExit("❌ BOT_TOKEN не задан в .env или переменных окружения")
 
 BOT_USERNAME = "YamiSupportBot"
 
@@ -692,49 +685,33 @@ async def top_by_period(period: str, limit: int = 10, vip_only: bool = False):
     return result[:limit]
 
 
-# ================= ГРАФИК =================
-def _build_graph(msgs: list[float], days: int = 60) -> io.BytesIO:
+# ================= ТЕКСТОВЫЙ ГРАФИК =================
+async def generate_activity_text(user_id: int, days: int = 14) -> str:
+    msgs = await db.get_messages(user_id)
     now = time.time()
     by_day = {}
     for t in msgs:
         key = time.strftime("%Y-%m-%d", time.localtime(t))
         by_day[key] = by_day.get(key, 0) + 1
-    dates, values = [], []
+
+    values = []
+    labels = []
     for i in range(days - 1, -1, -1):
-        d = time.strftime("%Y-%m-%d", time.localtime(now - i * 86400))
-        dates.append(datetime.strptime(d, "%Y-%m-%d"))
-        values.append(by_day.get(d, 0))
-    fig, ax = plt.subplots(figsize=(8, 3.5), dpi=120)
-    fig.patch.set_facecolor("white"); ax.set_facecolor("white")
+        ts = now - i * 86400
+        key = time.strftime("%Y-%m-%d", time.localtime(ts))
+        labels.append(time.strftime("%d.%m", time.localtime(ts)))
+        values.append(by_day.get(key, 0))
+
     max_val = max(values) if values else 1
-    colors = []
-    for v in values:
-        if v == 0: colors.append("#dcdcdc")
-        elif v >= max_val * 0.7: colors.append("#f44336")
-        elif v >= max_val * 0.4: colors.append("#ffc107")
-        else: colors.append("#c5e05a")
-    ax.bar(range(len(values)), values, color=colors, width=0.8)
-    ax.set_title("Статистика активности", fontsize=11, color="#555555", pad=10)
-    ax.spines["top"].set_visible(False); ax.spines["left"].set_visible(False)
-    ax.spines["right"].set_color("#cccccc"); ax.spines["bottom"].set_color("#cccccc")
-    ax.tick_params(colors="#888888", labelsize=7)
-    ax.yaxis.tick_right(); ax.set_ylabel("Сообщения", fontsize=7, color="#888888")
-    ax.grid(axis="y", color="#eeeeee", linestyle="-", linewidth=0.5); ax.set_axisbelow(True)
-    step = max(1, len(dates) // 8)
-    xticks = list(range(0, len(dates), step))
-    ax.set_xticks(xticks)
-    ax.set_xticklabels([dates[i].strftime("%d.%m") for i in xticks], fontsize=7, color="#888888")
-    plt.tight_layout()
-    buf = io.BytesIO()
-    plt.savefig(buf, format="png", bbox_inches="tight", facecolor="white")
-    plt.close(fig)
-    buf.seek(0)
-    return buf
+    if max_val == 0:
+        max_val = 1
 
-
-async def generate_activity_graph(user_id: int, days: int = 60) -> io.BytesIO:
-    msgs = await db.get_messages(user_id)
-    return await asyncio.to_thread(_build_graph, msgs, days)
+    lines = ["📊 <b>Активность за 14 дней:</b>\n"]
+    for lbl, v in zip(labels, values):
+        bar_len = int(v / max_val * 10)
+        bar = "█" * bar_len + "░" * (10 - bar_len)
+        lines.append(f"<code>{lbl}</code> `{bar}` <b>{v}</b>")
+    return "\n".join(lines)
 
 
 # ================= VIP =================
@@ -1439,7 +1416,7 @@ async def cmd_compare(message: Message):
     await message.answer(text)
 
 
-# ================= ПРОФИЛЬ =================
+# ================= ПРОФИЛЬ (ТЕКСТОВЫЙ ГРАФИК) =================
 @dp.message(Command("profile", "ктоя", "профиль"))
 async def cmd_profile(message: Message):
     if message.chat.type == "channel":
@@ -1461,23 +1438,18 @@ async def cmd_profile(message: Message):
     vip = await get_vip(target.id)
     lvl_mod = await get_level(target)
     rank = RANKS.get(lvl_mod, "👤 Пользователь")
-    try:
-        graph_buf = await generate_activity_graph(target.id, days=60)
-        graph_file = BufferedInputFile(graph_buf.read(), filename=f"graph_{target.id}.png")
-    except Exception as e:
-        logger.warning("graph error: %s", e)
-        graph_file = None
+    graph_text = await generate_activity_text(target.id, days=14)
     vip_line = ""
     if vip:
         info = get_vip_level_info(vip)
         vip_line = f"\n{info['emoji']} VIP: <b>{info['name']}</b>"
-    caption = (
+    text = (
         f"<b>Это {html.quote(target.first_name)}</b>\n🕐 В чате с: {first_str}\n"
         f"🎖 Статус: {rank}{vip_line}\n"
         f"📊 Активность (день|нед|мес|всего): <b>{msgs_today} | {msgs_week} | {msgs_month} | {total_msgs}</b>\n"
         f"⭐ Звёздность: [{lvl_xp}] Уровень ({await get_xp(target.id)} XP)\n"
         f"🏠 В чате: {years_in} г. {months_in} мес. ({days_in_chat} дн.)\n\n"
-        f"<i>• описание раздела «анкета» •</i>"
+        f"{graph_text}"
     )
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📖 Описание", callback_data=f"prof_desc_{target.id}"),
@@ -1485,10 +1457,7 @@ async def cmd_profile(message: Message):
         [InlineKeyboardButton(text="🏆 Достижения", callback_data=f"prof_ach_{target.id}"),
          InlineKeyboardButton(text="🏅 Бейджи", callback_data=f"prof_badges_{target.id}")],
     ])
-    if graph_file:
-        await message.answer_photo(graph_file, caption=caption, reply_markup=kb)
-    else:
-        await message.answer(caption, reply_markup=kb)
+    await message.answer(text, reply_markup=kb)
 
 
 @dp.callback_query(F.data.startswith("prof_"))
@@ -2631,6 +2600,13 @@ async def handle_text(message: Message):
             await message.answer(
                 "🤔 Не понял вопрос. Попробуй:\n• <code>!гл</code>, <code>!вн</code>, <code>!кр</code>\n• /versions\n• /help"
             )
+
+
+# ================= ГЛОБАЛЬНЫЙ ПЕРЕХВАТ ОШИБОК =================
+@dp.errors()
+async def errors_handler(event, exception):
+    logger.exception("Ошибка в обработчике: %s", exception)
+    return True
 
 
 # ================= ЗАПУСК =================
