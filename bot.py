@@ -24,7 +24,9 @@ OWNER = "https://t.me/yami_owner"
 MANAGER = "https://t.me/TTBUBLIKI"
 
 DATA_FILE = "data.json"
+STATS_FILE = "stats.json"
 
+# ================= ФАЙЛЫ =================
 FILES = {
     "GL": {
         "32 APK": "https://t.me/pubgmobileapkobbofficial/28",
@@ -108,6 +110,53 @@ def save_data(data):
 
 DATA = load_data()
 
+# ================= СТАТИСТИКА =================
+def load_stats():
+    if os.path.exists(STATS_FILE):
+        try:
+            with open(STATS_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return {}
+    return {}
+
+def save_stats(data):
+    with open(STATS_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+STATS = load_stats()
+
+def record_message(user):
+    uid = str(user.id)
+    if uid not in STATS:
+        STATS[uid] = {"name": user.first_name, "username": user.username or "", "messages": []}
+    STATS[uid]["name"] = user.first_name
+    STATS[uid]["username"] = user.username or ""
+    STATS[uid]["messages"].append(time.time())
+    if len(STATS[uid]["messages"]) > 5000:
+        STATS[uid]["messages"] = STATS[uid]["messages"][-5000:]
+    save_stats(STATS)
+
+def top_by_period(period: str, limit: int = 10):
+    now = time.time()
+    if period == "day":
+        start = now - 86400
+    elif period == "week":
+        start = now - 7 * 86400
+    elif period == "month":
+        start = now - 30 * 86400
+    else:
+        start = 0
+
+    result = []
+    for uid, info in STATS.items():
+        count = sum(1 for t in info["messages"] if t >= start)
+        if count > 0:
+            result.append((count, info["name"], info["username"]))
+    result.sort(reverse=True)
+    return result[:limit]
+
+# ================= УРОВНИ =================
 def get_mod_info(username: str):
     for u, info in DATA["mods"].items():
         if u.lower() == username.lower():
@@ -146,6 +195,7 @@ def find_id_by_username(username: str):
             return q["id"]
     return None
 
+# ================= КЛАВИАТУРЫ =================
 def main_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📦 APK OBB", url=CHANNEL),
@@ -196,6 +246,7 @@ def reply_kb(user_id: int):
         [InlineKeyboardButton(text="✉️ Ответить", callback_data=f"reply_{user_id}")]
     ])
 
+# ================= FAQ =================
 FAQ = {
     "как установить": (
         "📦 <b>Как установить APK + OBB:</b>\n\n"
@@ -248,6 +299,7 @@ FAQ = {
     "улучшение": "💡 Идеи по улучшению: /предложение &lt;текст&gt;",
 }
 
+# ================= КОМАНДЫ =================
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
     await message.answer(
@@ -258,6 +310,7 @@ async def cmd_start(message: Message):
         "📚 Давать инструкции — напиши «как установить»\n"
         "❓ Передавать вопросы администрации\n"
         "💡 Принимать предложения — /предложение\n"
+        "🏆 Показывать топ по сообщениям — /топ день|неделя|месяц\n"
         "🎲 Кидать анимированные эмодзи — /dice, /dart, /ball\n\n"
         "Выбирай раздел ниже 👇",
         reply_markup=main_menu(),
@@ -278,6 +331,7 @@ async def cmd_help(message: Message):
         "📱 <b>Все версии сразу:</b> /versions\n"
         "📚 <b>Инструкции:</b> /video\n"
         "💡 <b>Предложение:</b> /предложение\n"
+        "🏆 <b>Топ:</b> /топ день, /топ неделя, /топ месяц\n"
         "📞 <b>Контакты:</b> /contacts\n"
         "📜 <b>Правила:</b> /rules\n"
         "🎲 <b>Анимированные эмодзи:</b> /dice, /dart, /ball, /football, /bowling, /slot\n\n"
@@ -339,6 +393,38 @@ async def cmd_info(message: Message):
 async def cmd_ping(message: Message):
     await message.answer("🏓 Pong! Бот работает.")
 
+# ================= ТОП ПО СООБЩЕНИЯМ =================
+@dp.message(Command("топ", "top"))
+async def cmd_top(message: Message):
+    parts = message.text.split()
+    period = parts[1].lower() if len(parts) > 1 else "all"
+
+    if period in ("день", "day"):
+        label = "за день"
+        key = "day"
+    elif period in ("неделя", "week"):
+        label = "за неделю"
+        key = "week"
+    elif period in ("месяц", "month"):
+        label = "за месяц"
+        key = "month"
+    else:
+        label = "за всё время"
+        key = "all"
+
+    top = top_by_period(key)
+    if not top:
+        await message.answer(f"📊 Пока нет данных для топа {label}.")
+        return
+
+    text = f"🏆 <b>Топ по сообщениям {label}:</b>\n\n"
+    for i, (count, name, username) in enumerate(top, 1):
+        user_str = f"{html.quote(name)} (@{html.quote(username)})" if username else html.quote(name)
+        text += f"{i}. {user_str} — <b>{count}</b> сообщ.\n"
+
+    await message.answer(text, parse_mode="HTML")
+
+# ================= ЭМОДЗИ =================
 @dp.message(Command("dice"))
 async def cmd_dice(message: Message):
     await message.answer_dice(emoji="🎲")
@@ -363,6 +449,7 @@ async def cmd_bowling(message: Message):
 async def cmd_slot(message: Message):
     await message.answer_dice(emoji="🎰")
 
+# ================= ВОПРОСЫ =================
 @dp.message(Command("вопросы", "вопрос"))
 async def cmd_questions(message: Message):
     if not is_mod(message.from_user):
@@ -384,6 +471,7 @@ async def cmd_questions(message: Message):
 
     await message.answer(text, parse_mode="HTML")
 
+# ================= ПРЕДЛОЖЕНИЯ =================
 async def handle_suggestion(message: Message, text: str):
     SUGGESTIONS.append({
         "id": message.from_user.id,
@@ -437,6 +525,7 @@ async def cmd_suggestions(message: Message):
 
     await message.answer(text, parse_mode="HTML")
 
+# ================= АДМИНЫ =================
 @dp.message(Command("addmod", "добавить"))
 async def cmd_addmod(message: Message):
     if not can_add_mods(message.from_user):
@@ -520,6 +609,7 @@ async def cmd_mods(message: Message):
             text += f"• @{html.quote(u)} — уровень {lvl}\n"
     await message.answer(text, parse_mode="HTML")
 
+# ================= ПРАВИЛА / ПРИВЕТСТВИЕ =================
 @dp.message(Command("setrules", "задатьправила"))
 async def cmd_setrules(message: Message):
     if not can_edit_content(message.from_user):
@@ -550,6 +640,7 @@ async def cmd_setwelcome(message: Message):
     save_data(DATA)
     await message.answer("✅ Приветствие обновлено.")
 
+# ================= МУТЫ =================
 @dp.message(Command("mute", "мут"))
 async def cmd_mute(message: Message):
     if not can_mute(message.from_user):
@@ -682,6 +773,7 @@ async def cmd_unban(message: Message):
     except Exception as e:
         await message.answer(f"❌ Ошибка: {e}")
 
+# ================= КНОПКИ =================
 @dp.callback_query(F.data.startswith("reply_"))
 async def cb_reply(callback: CallbackQuery):
     if not is_mod(callback.from_user):
@@ -703,6 +795,7 @@ async def cb_suggest(callback: CallbackQuery):
     await callback.message.answer("💡 Напиши своё предложение следующим сообщением:")
     await callback.answer()
 
+# ================= ПРИВЕТСТВИЕ НОВЫХ =================
 @dp.chat_member()
 async def on_new_member(event: ChatMemberUpdated):
     if event.new_chat_member.status == ChatMemberStatus.MEMBER:
@@ -713,6 +806,7 @@ async def on_new_member(event: ChatMemberUpdated):
             parse_mode="HTML"
         )
 
+# ================= ТЕКСТ =================
 @dp.message(F.text)
 async def handle_text(message: Message):
     if message.from_user and message.from_user.is_bot:
@@ -733,6 +827,7 @@ async def handle_text(message: Message):
             "/mute", "/мут", "/unmute", "/размут",
             "/бан", "/ban", "/разбан", "/unban",
             "/предложение", "/идея", "/предложения", "/идеи",
+            "/топ", "/top",
             "/dice", "/dart", "/ball", "/football", "/bowling", "/slot"
         ]
         if not any(message.text.lower().startswith(cmd) for cmd in allowed):
@@ -835,6 +930,7 @@ async def handle_text(message: Message):
                 parse_mode="HTML"
             )
 
+# ================= ЗАПУСК =================
 async def main():
     await bot.delete_webhook(drop_pending_updates=True)
     print("Бот запущен...")
