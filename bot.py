@@ -2,7 +2,7 @@ import asyncio
 import time
 import json
 import os
-from aiogram import Bot, Dispatcher, F
+from aiogram import Bot, Dispatcher, F, html
 from aiogram.filters import Command
 from aiogram.types import (
     Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery,
@@ -240,7 +240,7 @@ FAQ = {
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
     await message.answer(
-        f"👋 Привет, <b>{message.from_user.first_name}</b>!\n\n"
+        f"👋 Привет, <b>{html.quote(message.from_user.first_name)}</b>!\n\n"
         "Я помощник канала <b>PUBG APK OBB</b>.\n\n"
         "Что я умею:\n"
         "📦 Находить APK и OBB — напиши <code>!гл</code>, <code>!вн</code>, <code>!кр</code>, <code>!лайт</code> или <code>!тв</code>\n"
@@ -266,7 +266,7 @@ async def cmd_help(message: Message):
         "• <code>!тв</code> — Тайвань\n\n"
         "📱 <b>Все версии сразу:</b> /versions\n"
         "📚 <b>Инструкции:</b> /video\n"
-        "💡 <b>Предложение:</b> /предложение <текст>\n"
+        "💡 <b>Предложение:</b> /предложение &lt;текст&gt;\n"
         "📞 <b>Контакты:</b> /contacts\n"
         "📜 <b>Правила:</b> /rules\n"
         "🎲 <b>Анимированные эмодзи:</b> /dice, /dart, /ball, /football, /bowling, /slot\n\n"
@@ -364,11 +364,11 @@ async def cmd_questions(message: Message):
 
     text = "📋 <b>Последние вопросы:</b>\n\n"
     for q in QUESTIONS[-20:]:
-        username = f"@{q['username']}" if q.get("username") else "без @"
+        username = f"@{html.quote(q['username'])}" if q.get("username") else "без @"
         text += (
-            f"👤 {q['name']} ({username})\n"
+            f"👤 {html.quote(q['name'])} ({username})\n"
             f"🆔 <code>{q['id']}</code>\n"
-            f"💬 {q['text']}\n\n"
+            f"💬 {html.quote(q['text'])}\n\n"
         )
 
     await message.answer(text, parse_mode="HTML")
@@ -385,8 +385,8 @@ async def handle_suggestion(message: Message, text: str):
         await bot.send_message(
             MAIN_ADMIN,
             f"💡 <b>Предложение по улучшению</b>\n"
-            f"👤 {message.from_user.first_name} (@{message.from_user.username})\n\n"
-            f"{text}",
+            f"👤 {html.quote(message.from_user.first_name)} (@{html.quote(message.from_user.username or '')})\n\n"
+            f"{html.quote(text)}",
             reply_markup=reply_kb(message.from_user.id),
             parse_mode="HTML"
         )
@@ -418,10 +418,10 @@ async def cmd_suggestions(message: Message):
 
     text = "💡 <b>Последние предложения:</b>\n\n"
     for s in SUGGESTIONS[-20:]:
-        username = f"@{s['username']}" if s.get("username") else "без @"
+        username = f"@{html.quote(s['username'])}" if s.get("username") else "без @"
         text += (
-            f"👤 {s['name']} ({username})\n"
-            f"💬 {s['text']}\n\n"
+            f"👤 {html.quote(s['name'])} ({username})\n"
+            f"💬 {html.quote(s['text'])}\n\n"
         )
 
     await message.answer(text, parse_mode="HTML")
@@ -455,8 +455,8 @@ async def cmd_addmod(message: Message):
     DATA["mods"][username] = {"level": level, "name": name}
     save_data(DATA)
 
-    display = f"{name} (@{username})" if name else f"@{username}"
-    await message.answer(f"✅ {display} назначен админом уровня {level}.")
+    display = f"{html.quote(name)} (@{html.quote(username)})" if name else f"@{html.quote(username)}"
+    await message.answer(f"✅ {display} назначен админом уровня {level}.", parse_mode="HTML")
 
 @dp.message(Command("delmod", "удалить"))
 async def cmd_delmod(message: Message):
@@ -487,7 +487,7 @@ async def cmd_delmod(message: Message):
             break
 
     save_data(DATA)
-    await message.answer(f"✅ @{username} удалён из админов.")
+    await message.answer(f"✅ @{html.quote(username)} удалён из админов.", parse_mode="HTML")
 
 @dp.message(Command("mods", "админы"))
 async def cmd_mods(message: Message):
@@ -504,9 +504,9 @@ async def cmd_mods(message: Message):
         name = info.get("name", "")
         lvl = info.get("level", 0)
         if name:
-            text += f"• <b>{name}</b> (@{u}) — уровень {lvl}\n"
+            text += f"• <b>{html.quote(name)}</b> (@{html.quote(u)}) — уровень {lvl}\n"
         else:
-            text += f"• @{u} — уровень {lvl}\n"
+            text += f"• @{html.quote(u)} — уровень {lvl}\n"
     await message.answer(text, parse_mode="HTML")
 
 @dp.message(Command("setrules", "задатьправила"))
@@ -520,7 +520,7 @@ async def cmd_setrules(message: Message):
         await message.answer("Использование: /setrules <текст>")
         return
 
-    DATA["rules"] = new_rules[1]
+    DATA["rules"] = html.quote(new_rules[1])
     save_data(DATA)
     await message.answer("✅ Правила обновлены.")
 
@@ -535,7 +535,7 @@ async def cmd_setwelcome(message: Message):
         await message.answer("Использование: /setwelcome <текст>")
         return
 
-    DATA["welcome"] = new_welcome[1]
+    DATA["welcome"] = html.quote(new_welcome[1])
     save_data(DATA)
     await message.answer("✅ Приветствие обновлено.")
 
@@ -556,7 +556,7 @@ async def cmd_mute(message: Message):
             target.id,
             permissions=ChatPermissions(can_send_messages=False)
         )
-        await message.answer(f"🔇 @{target.username or target.first_name} замучен.")
+        await message.answer(f"🔇 @{html.quote(target.username or target.first_name)} замучен.", parse_mode="HTML")
     except Exception as e:
         await message.answer(f"❌ Ошибка: {e}")
 
@@ -582,7 +582,7 @@ async def cmd_unmute(message: Message):
                 can_add_web_page_previews=True
             )
         )
-        await message.answer(f"🔊 @{target.username or target.first_name} размучен.")
+        await message.answer(f"🔊 @{html.quote(target.username or target.first_name)} размучен.", parse_mode="HTML")
     except Exception as e:
         await message.answer(f"❌ Ошибка: {e}")
 
@@ -611,7 +611,7 @@ async def cb_suggest(callback: CallbackQuery):
 async def on_new_member(event: ChatMemberUpdated):
     if event.new_chat_member.status == ChatMemberStatus.MEMBER:
         user = event.new_chat_member.user
-        welcome = DATA["welcome"].format(name=user.first_name)
+        welcome = DATA["welcome"].replace("{name}", html.quote(user.first_name))
         await event.answer(
             welcome + "\n\n" + DATA["rules"],
             parse_mode="HTML"
@@ -650,7 +650,7 @@ async def handle_text(message: Message):
         try:
             await bot.send_message(
                 target_id,
-                f"💬 <b>Ответ администрации:</b>\n\n{message.text}",
+                f"💬 <b>Ответ администрации:</b>\n\n{html.quote(message.text)}",
                 parse_mode="HTML"
             )
             await message.answer(
@@ -708,8 +708,8 @@ async def handle_text(message: Message):
 
         question = (
             f"❓ <b>Вопрос от пользователя</b>\n"
-            f"👤 {message.from_user.first_name} (@{message.from_user.username})\n\n"
-            f"{message.text}"
+            f"👤 {html.quote(message.from_user.first_name)} (@{html.quote(message.from_user.username or '')})\n\n"
+            f"{html.quote(message.text)}"
         )
 
         sent = False
