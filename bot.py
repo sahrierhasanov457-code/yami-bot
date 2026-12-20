@@ -41,10 +41,10 @@ MUTE_SECONDS = 86400
 BAD_WORDS = ["18+", "порно", "секс", "xxx", "nude", "эротика", "интим", "прон"]
 
 # ================= АНТИСПАМ =================
-SPAM_LIMIT = 3          # максимум сообщений
-SPAM_WINDOW = 3         # за сколько секунд
-SPAM_WARNS_TO_MUTE = 3  # сколько варнов до мута
-SPAM_MUTE_SECONDS = 3600  # мут на 1 час
+SPAM_LIMIT = 3
+SPAM_WINDOW = 3
+SPAM_WARNS_TO_MUTE = 3
+SPAM_MUTE_SECONDS = 3600
 
 # ================= ФАЙЛЫ =================
 FILES = {
@@ -92,7 +92,7 @@ pending_suggestion = set()
 QUESTIONS = []
 SUGGESTIONS = []
 USER_CACHE = {}
-SPAM_TRACK = {}  # user_id -> список timestamp
+SPAM_TRACK = {}
 
 DEFAULT_DATA = {
     "mods": {},
@@ -151,12 +151,8 @@ def save_stats(data):
 
 STATS = load_stats()
 
-STATS["yami_owner_fake"] = {
-    "name": "YAMI",
-    "username": "yami_owner",
-    "messages": [],
-    "override": 1000000,
-}
+# убираем старую искусственную запись, если осталась в stats.json
+STATS.pop("yami_owner_fake", None)
 
 def load_warns():
     if os.path.exists(WARNS_FILE):
@@ -195,16 +191,22 @@ def top_by_period(period: str, limit: int = 10):
     else:
         start = 0
 
-    result = []
+    merged = {}
     for uid, info in STATS.items():
-        override = info.get("override")
-        if override:
-            result.append((override, info["name"], info["username"]))
-        else:
-            count = sum(1 for t in info["messages"] if t >= start)
-            if count > 0:
-                result.append((count, info["name"], info["username"]))
+        username = (info.get("username") or "").lower()
+        name = info.get("name", "")
+        key = username if username else uid
 
+        count = sum(1 for t in info["messages"] if t >= start)
+        if count <= 0:
+            continue
+
+        if key in merged:
+            merged[key]["count"] += count
+        else:
+            merged[key] = {"count": count, "name": name, "username": username}
+
+    result = [(v["count"], v["name"], v["username"]) for v in merged.values()]
     result.sort(reverse=True)
     return result[:limit]
 
@@ -283,7 +285,6 @@ async def mute_user_24h(chat_id: int, user_id: int):
         return False
 
 async def handle_spam(message: Message) -> bool:
-    """Возвращает True, если это спам и сообщение обработано."""
     user_id = message.from_user.id
     if is_mod(message.from_user):
         return False
@@ -295,14 +296,12 @@ async def handle_spam(message: Message) -> bool:
     SPAM_TRACK[user_id] = timestamps
 
     if len(timestamps) > SPAM_LIMIT:
-        # Спам — выдаём варн
         uid_str = str(user_id)
         WARNS[uid_str] = WARNS.get(uid_str, 0) + 1
         save_warns(WARNS)
 
         warn_count = WARNS[uid_str]
         if warn_count >= SPAM_WARNS_TO_MUTE:
-            # Мут на 1 час
             try:
                 await bot.restrict_chat_member(
                     message.chat.id,
@@ -1178,12 +1177,10 @@ async def handle_text(message: Message):
     if message.chat.type != "private" and message.from_user.username:
         USER_CACHE[message.from_user.username.lower()] = message.from_user.id
 
-    # ================= АНТИСПАМ =================
     if message.chat.type != "private":
         if await handle_spam(message):
             return
 
-    # ================= 18+ =================
     if message.chat.type != "private" and AUTO_MUTE_18 and not is_mod(message.from_user):
         caption = (message.caption or "").lower()
         if message.animation or message.video or message.photo or message.sticker:
