@@ -11,6 +11,7 @@ from aiogram.types import (
 from aiogram.enums import ChatMemberStatus
 from aiogram.types import ChatMemberUpdated
 
+# ================= НАСТРОЙКИ =================
 BOT_TOKEN = "9133950532:AAEJhUsYSTJMHBNoQhgkftKc-fQNFodf3SI"
 BOT_USERNAME = "YamiHelperRuBot"
 MAIN_ADMIN = 6651162202
@@ -135,6 +136,9 @@ def can_edit_content(user) -> bool:
 def can_mute(user) -> bool:
     return get_level(user) >= 2
 
+def can_ban(user) -> bool:
+    return get_level(user) >= 3
+
 def main_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📦 APK OBB", url=CHANNEL),
@@ -233,8 +237,8 @@ FAQ = {
     "тайвань": "🌏 TW — напиши <code>!тв</code>",
     "видео": "🎬 Видео-инструкции: /video",
     "туториал видео": "🎬 Видео: /video",
-    "предложение": "💡 Отправь предложение: /предложение <текст>",
-    "улучшение": "💡 Идеи по улучшению: /предложение <текст>",
+    "предложение": "💡 Отправь предложение: /предложение &lt;текст&gt;",
+    "улучшение": "💡 Идеи по улучшению: /предложение &lt;текст&gt;",
 }
 
 @dp.message(Command("start"))
@@ -246,7 +250,7 @@ async def cmd_start(message: Message):
         "📦 Находить APK и OBB — напиши <code>!гл</code>, <code>!вн</code>, <code>!кр</code>, <code>!лайт</code> или <code>!тв</code>\n"
         "📚 Давать инструкции — напиши «как установить»\n"
         "❓ Передавать вопросы администрации\n"
-        "💡 Принимать предложения — /предложение <текст>\n"
+        "💡 Принимать предложения — /предложение\n"
         "🎲 Кидать анимированные эмодзи — /dice, /dart, /ball\n\n"
         "Выбирай раздел ниже 👇",
         reply_markup=main_menu(),
@@ -266,7 +270,7 @@ async def cmd_help(message: Message):
         "• <code>!тв</code> — Тайвань\n\n"
         "📱 <b>Все версии сразу:</b> /versions\n"
         "📚 <b>Инструкции:</b> /video\n"
-        "💡 <b>Предложение:</b> /предложение &lt;текст&gt;\n"
+        "💡 <b>Предложение:</b> /предложение\n"
         "📞 <b>Контакты:</b> /contacts\n"
         "📜 <b>Правила:</b> /rules\n"
         "🎲 <b>Анимированные эмодзи:</b> /dice, /dart, /ball, /football, /bowling, /slot\n\n"
@@ -586,6 +590,63 @@ async def cmd_unmute(message: Message):
     except Exception as e:
         await message.answer(f"❌ Ошибка: {e}")
 
+# ================= БАН / РАЗБАН =================
+@dp.message(Command("бан", "ban"))
+async def cmd_ban(message: Message):
+    if not can_ban(message.from_user):
+        await message.answer("❌ Недостаточно прав (нужен уровень 3+).")
+        return
+
+    target_id = None
+    target_name = "пользователь"
+
+    if message.reply_to_message:
+        target = message.reply_to_message.from_user
+        target_id = target.id
+        target_name = target.username or target.first_name
+    else:
+        parts = message.text.split(maxsplit=1)
+        if len(parts) > 1 and parts[1].strip().isdigit():
+            target_id = int(parts[1].strip())
+            target_name = f"ID {target_id}"
+        else:
+            await message.answer("⚠️ Ответь на сообщение пользователя или напиши /бан <ID>.")
+            return
+
+    try:
+        await bot.ban_chat_member(message.chat.id, target_id)
+        await message.answer(f"🚫 {html.quote(str(target_name))} забанен.", parse_mode="HTML")
+    except Exception as e:
+        await message.answer(f"❌ Ошибка: {e}")
+
+@dp.message(Command("разбан", "unban"))
+async def cmd_unban(message: Message):
+    if not can_ban(message.from_user):
+        await message.answer("❌ Недостаточно прав (нужен уровень 3+).")
+        return
+
+    target_id = None
+    target_name = "пользователь"
+
+    if message.reply_to_message:
+        target = message.reply_to_message.from_user
+        target_id = target.id
+        target_name = target.username or target.first_name
+    else:
+        parts = message.text.split(maxsplit=1)
+        if len(parts) > 1 and parts[1].strip().isdigit():
+            target_id = int(parts[1].strip())
+            target_name = f"ID {target_id}"
+        else:
+            await message.answer("⚠️ Ответь на сообщение пользователя или напиши /разбан <ID>.")
+            return
+
+    try:
+        await bot.unban_chat_member(message.chat.id, target_id)
+        await message.answer(f"✅ {html.quote(str(target_name))} разбанен.", parse_mode="HTML")
+    except Exception as e:
+        await message.answer(f"❌ Ошибка: {e}")
+
 @dp.callback_query(F.data.startswith("reply_"))
 async def cb_reply(callback: CallbackQuery):
     if not is_mod(callback.from_user):
@@ -622,9 +683,13 @@ async def handle_text(message: Message):
     if message.from_user and message.from_user.is_bot:
         return
 
+    # /start и /help обрабатываются отдельными командами
+    if message.text.lower().startswith(("/start", "/help", "/помощь")):
+        return
+
     if message.text.startswith("/"):
         allowed = [
-            "/start", "/help", "/помощь", "/versions", "/версии",
+            "/versions", "/версии",
             "/video", "/видео", "/contacts", "/контакты",
             "/faq", "/частые", "/rules", "/правила",
             "/info", "/инфо", "/ping", "/пинг",
@@ -632,6 +697,7 @@ async def handle_text(message: Message):
             "/delmod", "/удалить", "/mods", "/админы",
             "/setrules", "/задатьправила", "/setwelcome", "/задатьприветствие",
             "/mute", "/мут", "/unmute", "/размут",
+            "/бан", "/ban", "/разбан", "/unban",
             "/предложение", "/идея", "/предложения", "/идеи",
             "/dice", "/dart", "/ball", "/football", "/bowling", "/slot"
         ]
