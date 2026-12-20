@@ -26,6 +26,11 @@ MANAGER = "https://t.me/TTBUBLIKI"
 DATA_FILE = "data.json"
 STATS_FILE = "stats.json"
 
+# ================= 18+ =================
+AUTO_MUTE_18 = True
+MUTE_SECONDS = 86400
+BAD_WORDS = ["18+", "порно", "секс", "xxx", "nude", "эротика", "интим", "прон"]
+
 # ================= ФАЙЛЫ =================
 FILES = {
     "GL": {
@@ -195,6 +200,39 @@ def find_id_by_username(username: str):
             return q["id"]
     return None
 
+def is_bad_content(text: str) -> bool:
+    if not text:
+        return False
+    low = text.lower()
+    return any(word in low for word in BAD_WORDS)
+
+async def mute_user_24h(chat_id: int, user_id: int):
+    try:
+        await bot.restrict_chat_member(
+            chat_id,
+            user_id,
+            permissions=ChatPermissions(can_send_messages=False)
+        )
+        async def unmute_later():
+            await asyncio.sleep(MUTE_SECONDS)
+            try:
+                await bot.restrict_chat_member(
+                    chat_id,
+                    user_id,
+                    permissions=ChatPermissions(
+                        can_send_messages=True,
+                        can_send_media_messages=True,
+                        can_send_other_messages=True,
+                        can_add_web_page_previews=True
+                    )
+                )
+            except Exception:
+                pass
+        asyncio.create_task(unmute_later())
+        return True
+    except Exception:
+        return False
+
 # ================= КЛАВИАТУРЫ =================
 def main_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
@@ -246,7 +284,6 @@ def reply_kb(user_id: int):
         [InlineKeyboardButton(text="✉️ Ответить", callback_data=f"reply_{user_id}")]
     ])
 
-# ================= FAQ =================
 FAQ = {
     "как установить": (
         "📦 <b>Как установить APK + OBB:</b>\n\n"
@@ -299,7 +336,6 @@ FAQ = {
     "улучшение": "💡 Идеи по улучшению: /предложение &lt;текст&gt;",
 }
 
-# ================= КОМАНДЫ =================
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
     await message.answer(
@@ -311,6 +347,7 @@ async def cmd_start(message: Message):
         "❓ Передавать вопросы администрации\n"
         "💡 Принимать предложения — /предложение\n"
         "🏆 Показывать топ по сообщениям — /топ день|неделя|месяц\n"
+        "🚫 Автомуть 18+ — /автомуть вкл/выкл\n"
         "🎲 Кидать анимированные эмодзи — /dice, /dart, /ball\n\n"
         "Выбирай раздел ниже 👇",
         reply_markup=main_menu(),
@@ -332,6 +369,7 @@ async def cmd_help(message: Message):
         "📚 <b>Инструкции:</b> /video\n"
         "💡 <b>Предложение:</b> /предложение\n"
         "🏆 <b>Топ:</b> /топ день, /топ неделя, /топ месяц\n"
+        "🚫 <b>Автомуть 18+:</b> /автомуть вкл/выкл\n"
         "📞 <b>Контакты:</b> /contacts\n"
         "📜 <b>Правила:</b> /rules\n"
         "🎲 <b>Анимированные эмодзи:</b> /dice, /dart, /ball, /football, /bowling, /slot\n\n"
@@ -393,7 +431,28 @@ async def cmd_info(message: Message):
 async def cmd_ping(message: Message):
     await message.answer("🏓 Pong! Бот работает.")
 
-# ================= ТОП ПО СООБЩЕНИЯМ =================
+@dp.message(Command("автомуть", "automute"))
+async def cmd_automute(message: Message):
+    global AUTO_MUTE_18
+    if not is_mod(message.from_user):
+        await message.answer("❌ Только для модераторов.")
+        return
+
+    parts = message.text.split()
+    if len(parts) < 2:
+        await message.answer(f"🔧 Автомуть 18+: {'ВКЛ' if AUTO_MUTE_18 else 'ВЫКЛ'}\nИспользование: /автомуть вкл / выкл")
+        return
+
+    arg = parts[1].lower()
+    if arg in ("вкл", "on", "1", "true"):
+        AUTO_MUTE_18 = True
+        await message.answer("✅ Автомуть 18+ включён.")
+    elif arg in ("выкл", "off", "0", "false"):
+        AUTO_MUTE_18 = False
+        await message.answer("🛑 Автомуть 18+ выключен.")
+    else:
+        await message.answer("Использование: /автомуть вкл / выкл")
+
 @dp.message(Command("топ", "top"))
 async def cmd_top(message: Message):
     parts = message.text.split()
@@ -424,7 +483,6 @@ async def cmd_top(message: Message):
 
     await message.answer(text, parse_mode="HTML")
 
-# ================= ЭМОДЗИ =================
 @dp.message(Command("dice"))
 async def cmd_dice(message: Message):
     await message.answer_dice(emoji="🎲")
@@ -449,7 +507,6 @@ async def cmd_bowling(message: Message):
 async def cmd_slot(message: Message):
     await message.answer_dice(emoji="🎰")
 
-# ================= ВОПРОСЫ =================
 @dp.message(Command("вопросы", "вопрос"))
 async def cmd_questions(message: Message):
     if not is_mod(message.from_user):
@@ -471,7 +528,6 @@ async def cmd_questions(message: Message):
 
     await message.answer(text, parse_mode="HTML")
 
-# ================= ПРЕДЛОЖЕНИЯ =================
 async def handle_suggestion(message: Message, text: str):
     SUGGESTIONS.append({
         "id": message.from_user.id,
@@ -525,7 +581,6 @@ async def cmd_suggestions(message: Message):
 
     await message.answer(text, parse_mode="HTML")
 
-# ================= АДМИНЫ =================
 @dp.message(Command("addmod", "добавить"))
 async def cmd_addmod(message: Message):
     if not can_add_mods(message.from_user):
@@ -609,7 +664,6 @@ async def cmd_mods(message: Message):
             text += f"• @{html.quote(u)} — уровень {lvl}\n"
     await message.answer(text, parse_mode="HTML")
 
-# ================= ПРАВИЛА / ПРИВЕТСТВИЕ =================
 @dp.message(Command("setrules", "задатьправила"))
 async def cmd_setrules(message: Message):
     if not can_edit_content(message.from_user):
@@ -640,7 +694,6 @@ async def cmd_setwelcome(message: Message):
     save_data(DATA)
     await message.answer("✅ Приветствие обновлено.")
 
-# ================= МУТЫ =================
 @dp.message(Command("mute", "мут"))
 async def cmd_mute(message: Message):
     if not can_mute(message.from_user):
@@ -688,7 +741,6 @@ async def cmd_unmute(message: Message):
     except Exception as e:
         await message.answer(f"❌ Ошибка: {e}")
 
-# ================= БАН / РАЗБАН =================
 @dp.message(Command("бан", "ban"))
 async def cmd_ban(message: Message):
     if not can_ban(message.from_user):
@@ -773,7 +825,6 @@ async def cmd_unban(message: Message):
     except Exception as e:
         await message.answer(f"❌ Ошибка: {e}")
 
-# ================= КНОПКИ =================
 @dp.callback_query(F.data.startswith("reply_"))
 async def cb_reply(callback: CallbackQuery):
     if not is_mod(callback.from_user):
@@ -795,7 +846,6 @@ async def cb_suggest(callback: CallbackQuery):
     await callback.message.answer("💡 Напиши своё предложение следующим сообщением:")
     await callback.answer()
 
-# ================= ПРИВЕТСТВИЕ НОВЫХ =================
 @dp.chat_member()
 async def on_new_member(event: ChatMemberUpdated):
     if event.new_chat_member.status == ChatMemberStatus.MEMBER:
@@ -806,7 +856,6 @@ async def on_new_member(event: ChatMemberUpdated):
             parse_mode="HTML"
         )
 
-# ================= ТЕКСТ =================
 @dp.message(F.text)
 async def handle_text(message: Message):
     if message.from_user and message.from_user.is_bot:
@@ -827,13 +876,34 @@ async def handle_text(message: Message):
             "/mute", "/мут", "/unmute", "/размут",
             "/бан", "/ban", "/разбан", "/unban",
             "/предложение", "/идея", "/предложения", "/идеи",
-            "/топ", "/top",
+            "/топ", "/top", "/автомуть", "/automute",
             "/dice", "/dart", "/ball", "/football", "/bowling", "/slot"
         ]
         if not any(message.text.lower().startswith(cmd) for cmd in allowed):
             return
 
     user_id = message.from_user.id
+
+    # Проверка 18+ (GIF/видео/фото/стикер)
+    if message.chat.type != "private" and AUTO_MUTE_18 and not is_mod(message.from_user):
+        caption = (message.caption or "").lower()
+        if message.animation or message.video or message.photo or message.sticker:
+            if is_bad_content(caption):
+                if await mute_user_24h(message.chat.id, user_id):
+                    await message.answer(
+                        f"🚫 {html.quote(message.from_user.first_name)} замучен на 24 часа за 18+ контент.",
+                        parse_mode="HTML"
+                    )
+                return
+
+        # Проверка текста на 18+
+        if is_bad_content(message.text):
+            if await mute_user_24h(message.chat.id, user_id):
+                await message.answer(
+                    f"🚫 {html.quote(message.from_user.first_name)} замучен на 24 часа за 18+ контент.",
+                    parse_mode="HTML"
+                )
+            return
 
     if user_id in pending_suggestion:
         pending_suggestion.discard(user_id)
@@ -857,6 +927,7 @@ async def handle_text(message: Message):
         return
 
     if message.chat.type != "private":
+        record_message(message.from_user)
         if not (
             message.text.startswith("!")
             or message.text.startswith("/")
@@ -930,7 +1001,6 @@ async def handle_text(message: Message):
                 parse_mode="HTML"
             )
 
-# ================= ЗАПУСК =================
 async def main():
     await bot.delete_webhook(drop_pending_updates=True)
     print("Бот запущен...")
