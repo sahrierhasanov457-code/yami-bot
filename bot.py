@@ -1,4 +1,3 @@
-  
 import asyncio
 import time
 from aiogram import Bot, Dispatcher, F
@@ -9,10 +8,10 @@ from aiogram.types import (
 
 # ================= НАСТРОЙКИ =================
 BOT_TOKEN = "9133950532:AAEJhUsYSTJMHBNoQhgkftKc-fQNFodf3SI"
-BOT_USERNAME = "YamiHelperRuBot"  # твой username без @
+BOT_USERNAME = "YamiHelperRuBot"  # ← замени на свой username без @
 
-# ID админов/модераторов, кому пересылать вопросы (узнать через @userinfobot)
-ADMINS = [123456789]  # замени на свои ID, например [111111111, 222222222]
+# ID админов/модераторов (узнать через @userinfobot)
+ADMINS = [123456789]  # ← замени на свои ID, например [111111111, 222222222]
 
 CHANNEL = "https://t.me/pubgmobileapkobbofficial"
 CHAT = "https://t.me/+tAXgewTlgRQ5MWQy"
@@ -242,13 +241,22 @@ async def cmd_ping(message: Message):
 # ================= ТЕКСТ =================
 @dp.message(F.text)
 async def handle_text(message: Message):
-    # Игнорируем сообщения от других ботов
-    if message.from_user.is_bot:
+    # 1. Игнорируем сообщения от других ботов
+    if message.from_user and message.from_user.is_bot:
         return
 
-    # Игнорируем команды, адресованные другим ботам
+    # 2. Игнорируем команды, адресованные другим ботам
     if message.text.startswith("/") and "@" in message.text:
         if f"@{BOT_USERNAME.lower()}" not in message.text.lower():
+            return
+
+    # 3. В группах отвечаем только на !, / или reply на наши сообщения
+    if message.chat.type != "private":
+        if not (
+            message.text.startswith("!")
+            or message.text.startswith("/")
+            or message.reply_to_message
+        ):
             return
 
     user_id = message.from_user.id
@@ -275,35 +283,36 @@ async def handle_text(message: Message):
             await message.answer(answer, parse_mode="HTML", disable_web_page_preview=True)
             return
 
-    # Всё остальное — пересылаем админам
-    question = (
-        f"❓ <b>Вопрос от пользователя</b>\n"
-        f"👤 {message.from_user.first_name} (@{message.from_user.username})\n"
-        f"🆔 <code>{message.from_user.id}</code>\n\n"
-        f"{message.text}"
-    )
-    sent = False
-    for admin_id in ADMINS:
-        try:
-            await bot.send_message(admin_id, question, parse_mode="HTML")
-            sent = True
-        except Exception:
-            pass
+    # Всё остальное — только в личке пересылаем админам
+    if message.chat.type == "private":
+        question = (
+            f"❓ <b>Вопрос от пользователя</b>\n"
+            f"👤 {message.from_user.first_name} (@{message.from_user.username})\n"
+            f"🆔 <code>{message.from_user.id}</code>\n\n"
+            f"{message.text}"
+        )
+        sent = False
+        for admin_id in ADMINS:
+            try:
+                await bot.send_message(admin_id, question, parse_mode="HTML")
+                sent = True
+            except Exception:
+                pass
 
-    if sent:
-        await message.answer(
-            "📨 Вопрос отправлен администрации. Скоро ответят!",
-            reply_markup=main_menu()
-        )
-    else:
-        await message.answer(
-            "🤔 Не понял вопрос. Попробуй:\n"
-            "• <code>!гл</code>, <code>!вн</code>, <code>!кр</code>\n"
-            "• /versions\n"
-            "• /help",
-            reply_markup=main_menu(),
-            parse_mode="HTML"
-        )
+        if sent:
+            await message.answer(
+                "📨 Вопрос отправлен администрации. Скоро ответят!",
+                reply_markup=main_menu()
+            )
+        else:
+            await message.answer(
+                "🤔 Не понял вопрос. Попробуй:\n"
+                "• <code>!гл</code>, <code>!вн</code>, <code>!кр</code>\n"
+                "• /versions\n"
+                "• /help",
+                reply_markup=main_menu(),
+                parse_mode="HTML"
+            )
 
 # ================= ЗАПУСК =================
 async def main():
