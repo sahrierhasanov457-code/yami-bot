@@ -75,7 +75,8 @@ QUESTIONS = []
 
 # ================= ХРАНЕНИЕ =================
 DEFAULT_DATA = {
-    "mods": {},  # username -> уровень (1-5)
+    # username -> {"level": int, "name": str}
+    "mods": {},
     "rules": (
         "📜 <b>Правила чата:</b>\n"
         "1. Без спама и рекламы\n"
@@ -95,7 +96,14 @@ def load_data():
     if os.path.exists(DATA_FILE):
         try:
             with open(DATA_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
+                data = json.load(f)
+                if "mods" not in data:
+                    data["mods"] = {}
+                # миграция со старого формата {username: level} на {username: {level, name}}
+                for k, v in list(data["mods"].items()):
+                    if isinstance(v, int):
+                        data["mods"][k] = {"level": v, "name": ""}
+                return data
         except Exception:
             return DEFAULT_DATA.copy()
     return DEFAULT_DATA.copy()
@@ -107,18 +115,24 @@ def save_data(data):
 DATA = load_data()
 
 # ================= УРОВНИ =================
+def get_mod_info(username: str):
+    for u, info in DATA["mods"].items():
+        if u.lower() == username.lower():
+            return info
+    return None
+
 def get_level(user) -> int:
     if user.id == MAIN_ADMIN:
         return 6
     username = (user.username or "").lower()
     if username:
-        for u, lvl in DATA["mods"].items():
-            if u.lower() == username:
-                return int(lvl)
+        info = get_mod_info(username)
+        if info:
+            return int(info.get("level", 0))
     return 0
 
-def is_admin(user) -> bool:
-    return get_level(user) >= 3
+def is_mod(user) -> bool:
+    return get_level(user) >= 1
 
 def can_add_mods(user) -> bool:
     return get_level(user) >= 4
@@ -126,11 +140,8 @@ def can_add_mods(user) -> bool:
 def can_edit_content(user) -> bool:
     return get_level(user) >= 5
 
-def is_mod(user) -> bool:
-    return get_level(user) >= 1
-
 def can_mute(user) -> bool:
-    return get_level(user) >= 2  # помощник (2), модер (3), ст.модер (4), зам (5), владелец (6)
+    return get_level(user) >= 2
 
 # ================= КЛАВИАТУРЫ =================
 def main_menu():
@@ -249,7 +260,7 @@ async def cmd_start(message: Message):
         parse_mode="HTML"
     )
 
-@dp.message(Command("help"))
+@dp.message(Command("help", "помощь"))
 async def cmd_help(message: Message):
     await message.answer(
         "❓ <b>Помощь</b>\n\n"
@@ -270,7 +281,7 @@ async def cmd_help(message: Message):
         parse_mode="HTML"
     )
 
-@dp.message(Command("versions"))
+@dp.message(Command("versions", "версии"))
 async def cmd_versions(message: Message):
     await message.answer(
         "📱 <b>Выбери версию PUBG (APK и OBB):</b>",
@@ -278,7 +289,7 @@ async def cmd_versions(message: Message):
         parse_mode="HTML"
     )
 
-@dp.message(Command("video"))
+@dp.message(Command("video", "видео"))
 async def cmd_video(message: Message):
     await message.answer(
         "🎬 <b>Видео:</b>\nВыбери, что посмотреть 👇",
@@ -286,7 +297,7 @@ async def cmd_video(message: Message):
         parse_mode="HTML"
     )
 
-@dp.message(Command("contacts"))
+@dp.message(Command("contacts", "контакты"))
 async def cmd_contacts(message: Message):
     await message.answer(
         "👑 Владелец: @yami_owner\n"
@@ -295,7 +306,7 @@ async def cmd_contacts(message: Message):
         reply_markup=main_menu()
     )
 
-@dp.message(Command("faq"))
+@dp.message(Command("faq", "частые"))
 async def cmd_faq(message: Message):
     await message.answer(
         "❓ <b>Частые вопросы:</b>\n"
@@ -304,11 +315,11 @@ async def cmd_faq(message: Message):
         parse_mode="HTML"
     )
 
-@dp.message(Command("rules"))
+@dp.message(Command("rules", "правила"))
 async def cmd_rules(message: Message):
     await message.answer(DATA["rules"], parse_mode="HTML")
 
-@dp.message(Command("info"))
+@dp.message(Command("info", "инфо"))
 async def cmd_info(message: Message):
     await message.answer(
         "🤖 <b>О боте</b>\n\n"
@@ -319,7 +330,7 @@ async def cmd_info(message: Message):
         parse_mode="HTML"
     )
 
-@dp.message(Command("ping"))
+@dp.message(Command("ping", "пинг"))
 async def cmd_ping(message: Message):
     await message.answer("🏓 Pong! Бот работает.")
 
@@ -349,7 +360,7 @@ async def cmd_slot(message: Message):
     await message.answer_dice(emoji="🎰")
 
 # ================= /ВОПРОСЫ =================
-@dp.message(Command("вопросы"))
+@dp.message(Command("вопросы", "вопрос"))
 async def cmd_questions(message: Message):
     if not is_mod(message.from_user):
         await message.answer("❌ Только для модераторов (уровень 1+).")
@@ -371,19 +382,23 @@ async def cmd_questions(message: Message):
     await message.answer(text, parse_mode="HTML")
 
 # ================= УПРАВЛЕНИЕ АДМИНАМИ =================
-@dp.message(Command("addmod"))
+@dp.message(Command("addmod", "добавить"))
 async def cmd_addmod(message: Message):
     if not can_add_mods(message.from_user):
         await message.answer("❌ Только уровень 4+ может добавлять админов/модеров.")
         return
 
-    parts = message.text.split(maxsplit=2)
+    parts = message.text.split(maxsplit=3)
     if len(parts) < 2:
-        await message.answer("Использование: /addmod @username [уровень 1-5]")
+        await message.answer(
+            "Использование: /addmod @username [уровень 1-5] [Имя]\n"
+            "Пример: /addmod @Lendseyy 5 Александр"
+        )
         return
 
     username = parts[1].strip().lstrip("@").lower()
     level = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 1
+    name = parts[3].strip() if len(parts) > 3 else ""
 
     if level > 5:
         await message.answer("❌ Максимальный уровень для назначения — 5.")
@@ -393,11 +408,13 @@ async def cmd_addmod(message: Message):
         await message.answer("❌ Нельзя назначить уровень выше или равный своему.")
         return
 
-    DATA["mods"][username] = level
+    DATA["mods"][username] = {"level": level, "name": name}
     save_data(DATA)
-    await message.answer(f"✅ @{username} назначен админом уровня {level}.")
 
-@dp.message(Command("delmod"))
+    display = f"{name} (@{username})" if name else f"@{username}"
+    await message.answer(f"✅ {display} назначен админом уровня {level}.")
+
+@dp.message(Command("delmod", "удалить"))
 async def cmd_delmod(message: Message):
     if not can_add_mods(message.from_user):
         await message.answer("❌ Только уровень 4+.")
@@ -410,12 +427,12 @@ async def cmd_delmod(message: Message):
 
     username = parts[1].strip().lstrip("@").lower()
 
-    if username not in [u.lower() for u in DATA["mods"]]:
+    if not get_mod_info(username):
         await message.answer("Такого админа нет.")
         return
 
-    # нельзя удалить того, кто выше/равен по уровню
-    target_lvl = DATA["mods"].get(username, 0)
+    info = get_mod_info(username)
+    target_lvl = int(info.get("level", 0))
     if get_level(message.from_user) <= target_lvl:
         await message.answer("❌ Нельзя удалить админа выше или равного по уровню.")
         return
@@ -428,7 +445,7 @@ async def cmd_delmod(message: Message):
     save_data(DATA)
     await message.answer(f"✅ @{username} удалён из админов.")
 
-@dp.message(Command("mods"))
+@dp.message(Command("mods", "админы"))
 async def cmd_mods(message: Message):
     if not is_mod(message.from_user):
         await message.answer("❌ Только для модераторов.")
@@ -439,43 +456,48 @@ async def cmd_mods(message: Message):
         return
 
     text = "👮 <b>Список админов/модеров:</b>\n\n"
-    for u, lvl in DATA["mods"].items():
-        text += f"• @{u} — уровень {lvl}\n"
+    for u, info in DATA["mods"].items():
+        name = info.get("name", "")
+        lvl = info.get("level", 0)
+        if name:
+            text += f"• <b>{name}</b> (@{u}) — уровень {lvl}\n"
+        else:
+            text += f"• @{u} — уровень {lvl}\n"
     await message.answer(text, parse_mode="HTML")
 
 # ================= ПРАВИЛА / ПРИВЕТСТВИЕ =================
-@dp.message(Command("setrules"))
+@dp.message(Command("setrules", "задатьправила"))
 async def cmd_setrules(message: Message):
     if not can_edit_content(message.from_user):
         await message.answer("❌ Только уровень 5+.")
         return
 
-    new_rules = message.text.replace("/setrules", "", 1).strip()
-    if not new_rules:
+    new_rules = message.text.split(maxsplit=1)
+    if len(new_rules) < 2:
         await message.answer("Использование: /setrules <текст>")
         return
 
-    DATA["rules"] = new_rules
+    DATA["rules"] = new_rules[1]
     save_data(DATA)
     await message.answer("✅ Правила обновлены.")
 
-@dp.message(Command("setwelcome"))
+@dp.message(Command("setwelcome", "задатьприветствие"))
 async def cmd_setwelcome(message: Message):
     if not can_edit_content(message.from_user):
         await message.answer("❌ Только уровень 5+.")
         return
 
-    new_welcome = message.text.replace("/setwelcome", "", 1).strip()
-    if not new_welcome:
+    new_welcome = message.text.split(maxsplit=1)
+    if len(new_welcome) < 2:
         await message.answer("Использование: /setwelcome <текст>")
         return
 
-    DATA["welcome"] = new_welcome
+    DATA["welcome"] = new_welcome[1]
     save_data(DATA)
     await message.answer("✅ Приветствие обновлено.")
 
-# ================= МУТЫ (помощник и выше) =================
-@dp.message(Command("mute"))
+# ================= МУТЫ =================
+@dp.message(Command("mute", "мут"))
 async def cmd_mute(message: Message):
     if not can_mute(message.from_user):
         await message.answer("❌ Недостаточно прав.")
@@ -496,7 +518,7 @@ async def cmd_mute(message: Message):
     except Exception as e:
         await message.answer(f"❌ Ошибка: {e}")
 
-@dp.message(Command("unmute"))
+@dp.message(Command("unmute", "размут"))
 async def cmd_unmute(message: Message):
     if not can_mute(message.from_user):
         await message.answer("❌ Недостаточно прав.")
@@ -555,11 +577,15 @@ async def handle_text(message: Message):
     # 2. Игнор чужих команд
     if message.text.startswith("/"):
         allowed = [
-            "/start", "/help", "/versions", "/video", "/contacts",
-            "/faq", "/rules", "/info", "/ping", "/вопросы",
-            "/dice", "/dart", "/ball", "/football", "/bowling", "/slot",
-            "/addmod", "/delmod", "/mods", "/setrules", "/setwelcome",
-            "/mute", "/unmute"
+            "/start", "/help", "/помощь", "/versions", "/версии",
+            "/video", "/видео", "/contacts", "/контакты",
+            "/faq", "/частые", "/rules", "/правила",
+            "/info", "/инфо", "/ping", "/пинг",
+            "/вопросы", "/вопрос", "/addmod", "/добавить",
+            "/delmod", "/удалить", "/mods", "/админы",
+            "/setrules", "/задатьправила", "/setwelcome", "/задатьприветствие",
+            "/mute", "/мут", "/unmute", "/размут",
+            "/dice", "/dart", "/ball", "/football", "/bowling", "/slot"
         ]
         if not any(message.text.lower().startswith(cmd) for cmd in allowed):
             return
@@ -640,7 +666,6 @@ async def handle_text(message: Message):
             f"{message.text}"
         )
 
-        # отправляем главному админу
         sent = False
         try:
             await bot.send_message(
